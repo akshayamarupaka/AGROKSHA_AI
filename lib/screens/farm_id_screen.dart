@@ -1,18 +1,23 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:gal/gal.dart';
 
 import '../utils/app_provider.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
+import 'home_screen.dart';
 
 class FarmIdScreen extends StatefulWidget {
-  const FarmIdScreen({super.key});
+  final bool isOnboarding;
+  const FarmIdScreen({super.key, this.isOnboarding = false});
 
   @override
   State<FarmIdScreen> createState() => _FarmIdScreenState();
@@ -67,6 +72,38 @@ class _FarmIdScreenState extends State<FarmIdScreen> with SingleTickerProviderSt
     return score.clamp(0, 98); // Max out at 98 for realism
   }
 
+  /// Builds QR payload in the exact user-specified format
+  String _buildQrPayload(UserModel? user, String crop, String farmerId) {
+    final name = user?.name ?? 'N/A';
+    final age = user?.age?.toString() ?? 'N/A';
+    final mobile = user?.mobile ?? 'N/A';
+    final village = user?.village ?? '';
+    final mandal = user?.mandal ?? '';
+    final district = user?.district ?? '';
+    final state = user?.state ?? '';
+    final address = [village, mandal, district, state]
+        .where((e) => e.isNotEmpty)
+        .join(', ');
+    final primaryCrop = user?.primaryCrop ?? crop;
+    final secondaryCrop = user?.secondaryCrop ?? 'N/A';
+    final soilType = user?.soilType ?? 'N/A';
+    final irrigation = user?.irrigationType ?? 'N/A';
+    final insurance = 'Kharif 2026 - $primaryCrop (PMFBY)';
+
+    return 'AGROKSHA AI Verified✔️\n'
+        'Farm ID: $farmerId\n'
+        'Name: $name\n'
+        'Age: $age\n'
+        'Mobile No: $mobile\n'
+        'Address: ${address.isNotEmpty ? address : 'N/A'}\n'
+        'Primary crop : $primaryCrop\n'
+        'Secondarary crop: $secondaryCrop\n'
+        'Soil type: $soilType\n'
+        'Irrigation type: $irrigation\n'
+        'active Insurances (optinoal ): $insurance';
+  }
+
+
   
   Future<void> _shareId() async {
     try {
@@ -77,6 +114,32 @@ class _FarmIdScreenState extends State<FarmIdScreen> with SingleTickerProviderSt
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to share ID: $e')));
+    }
+  }
+
+  Future<void> _downloadId() async {
+    try {
+      final Uint8List? imageBytes = await _screenshotController.capture(pixelRatio: 3.0);
+      if (imageBytes == null) return;
+
+      // Save to temp file first, then use Gal to save to gallery
+      final dir = await getTemporaryDirectory();
+      final filePath = '${dir.path}/AGROKSHA_FarmID_${DateTime.now().millisecondsSinceEpoch}.png';
+      final file = File(filePath);
+      await file.writeAsBytes(imageBytes);
+      await Gal.putImage(filePath, album: 'AGROKSHA');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: const Text('\u2705 Farm ID saved to Gallery!'),
+          backgroundColor: const Color(0xFF15803D),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Download failed: $e'), backgroundColor: Colors.red));
     }
   }
 
@@ -102,155 +165,536 @@ class _FarmIdScreenState extends State<FarmIdScreen> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
     final user = provider.currentUser;
-    final crop = provider.selectedCrop;
+    // Use new primaryCrop field if available, fallback to selectedCrop
+    final crop = user?.primaryCrop ?? provider.selectedCrop;
     final summary = _buildAiSummary(user, crop);
-    final realisticId = _generateRealisticId(user);
+    // Use stored farmerId if available, otherwise generate one
+    final realisticId = user?.farmerId ?? _generateRealisticId(user);
     final isTe = provider.language == AppLanguage.telugu;
+    // True when coming from onboarding wizard (farmerId newly generated)
+    final isOnboarding = widget.isOnboarding;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7F4),
       appBar: AppBar(
-        title: Text(isTe ? 'నా ప్రొఫైల్' : 'My Profile', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+        title: Text(isOnboarding ? '🎉 Your Farmer ID' : (isTe ? 'నా ప్రొఫైల్' : 'My Profile'),
+          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
         backgroundColor: const Color(0xFF1B5E20),
         elevation: 0,
+        automaticallyImplyLeading: !isOnboarding,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            if (isOnboarding) ...[              
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F5EE),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFF2E9659), width: 1.5),
+                ),
+                child: const Row(
+                  children: [
+                    Text('🎉', style: TextStyle(fontSize: 28)),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Registration Complete!', style: TextStyle(
+                            fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF1B6E3D))),
+                          SizedBox(height: 4),
+                          Text('Your AGROKSHA Farmer ID is ready. Download or share it below.',
+                            style: TextStyle(fontSize: 12, color: Colors.black54)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             // 1. Premium Digi Farm ID Card
-            Screenshot(controller: _screenshotController, child: _buildPremiumCard(user, crop, realisticId)),
+            Screenshot(controller: _screenshotController, child: _buildPremiumCard(user, crop, realisticId, _buildQrPayload(user, crop, realisticId))),
             
-            const SizedBox(height: 20),
-            
-            // 2. Farm Stability Score & AI Summary
-            _buildStabilityAndSummary(summary, _calculateStabilityScore(user)),
-            
-            const SizedBox(height: 20),
-            
-            // 3. Health Insight Chips
-            _buildInsightChips(),
-            
-            const SizedBox(height: 20),
-            
-            // 4. Quick Actions
+            const SizedBox(height: 16),
+
+            // Download + Share row
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _buildActionBtn(Icons.mic, 'Voice Fill', () => Navigator.pop(context)),
-                _buildActionBtn(_isPlaying ? Icons.stop : Icons.volume_up, 'Read Profile', () => _readProfile(user, summary), color: _isPlaying ? Colors.red : null),
-                _buildActionBtn(Icons.edit, 'Edit', () => Navigator.pop(context)),
-                _buildActionBtn(Icons.share, 'Share ID', _shareId),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _downloadId,
+                    icon: const Icon(Icons.save_alt_rounded, size: 18, color: Colors.white),
+                    label: const Text('Save to Gallery', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1B6E3D),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _shareId,
+                    icon: const Icon(Icons.share_rounded, size: 18),
+                    label: const Text('Share ID', style: TextStyle(fontWeight: FontWeight.w700)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF1B6E3D),
+                      side: const BorderSide(color: Color(0xFF1B6E3D)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
               ],
             ),
-            
-            const SizedBox(height: 24),
-            
-            // 5. Crop Timeline
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Past 3 Years Crop History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
-            ),
-            const SizedBox(height: 12),
-            _buildTimeline(user),
+
+            const SizedBox(height: 20),
+
+            // 2. SEPARATE STANDALONE QR — easy to scan
+            _buildStandaloneQr(_buildQrPayload(user, crop, realisticId), realisticId),
+
+            const SizedBox(height: 16),
+
+            if (isOnboarding) ...[
+              SizedBox(
+                width: double.infinity,
+                height: 56,
+                child: ElevatedButton(
+                  onPressed: () {
+                    context.read<AppProvider>().completeOnboarding();
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute(builder: (_) => HomeScreen()),
+                      (route) => false,
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B6E3D),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 0,
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('Go to Dashboard 🏠', style: TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                      SizedBox(width: 8),
+                      Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ] else ...[
+              // 2. Farm Stability Score & AI Summary
+              _buildStabilityAndSummary(summary, _calculateStabilityScore(user)),
+              
+              const SizedBox(height: 20),
+              
+              // 3. Health Insight Chips
+              _buildInsightChips(),
+              
+              const SizedBox(height: 20),
+              
+              // 4. Quick Actions
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildActionBtn(Icons.mic, 'Voice Fill', () => Navigator.pop(context)),
+                  _buildActionBtn(_isPlaying ? Icons.stop : Icons.volume_up, 'Read Profile', () => _readProfile(user, summary), color: _isPlaying ? Colors.red : null),
+                  _buildActionBtn(Icons.edit, 'Edit', () => Navigator.pop(context)),
+                  _buildActionBtn(Icons.share, 'Share ID', _shareId),
+                ],
+              ),
+              
+              const SizedBox(height: 24),
+              
+              // 5. Crop Timeline
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Past 3 Years Crop History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20))),
+              ),
+              const SizedBox(height: 12),
+              _buildTimeline(user),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildPremiumCard(UserModel? user, String crop, String realisticId) {
+  Widget _buildPremiumCard(UserModel? user, String crop, String realisticId, String qrPayload) {
+    final farmSize = user?.farmSize ?? (user?.farmSizeAcres != null ? '${user!.farmSizeAcres} Ac' : '—');
+    final district = user?.district ?? '—';
+    final mobile = user?.mobile ?? '—';
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF1B5E20), Color(0xFF2E7D32)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [BoxShadow(color: const Color(0xFF1B5E20).withOpacity(0.4), blurRadius: 15, offset: const Offset(0, 8))],
-        image: const DecorationImage(
-          image: AssetImage('assets/images/leaf_texture.png'), // Will add fallback if missing
-          fit: BoxFit.cover,
-          opacity: 0.05,
-        ),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 20, offset: const Offset(0, 6)),
+        ],
       ),
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
+          // ── Header Band ──
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF14532D), Color(0xFF166534), Color(0xFF15803D)],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 32, height: 32,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.eco_rounded, color: Color(0xFF86EFAC), size: 20),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'AGROKSHA AI',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.8,
+                        ),
+                      ),
+                      Text(
+                        'Digital Farmer Identity Card',
+                        style: TextStyle(
+                          color: Color(0xFFBBF7D0),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF86EFAC).withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0xFF86EFAC).withValues(alpha: 0.4)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.verified_rounded, color: Color(0xFF86EFAC), size: 12),
+                      SizedBox(width: 3),
+                      Text('VERIFIED', style: TextStyle(color: Color(0xFF86EFAC), fontSize: 9, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ── Gold ID Strip ──
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            color: const Color(0xFFFEF3C7),
+            child: Row(
+              children: [
+                const Icon(Icons.badge_rounded, color: Color(0xFF92400E), size: 14),
+                const SizedBox(width: 6),
+                Text(
+                  'ID: $realisticId',
+                  style: const TextStyle(
+                    color: Color(0xFF78350F),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ── Main Body ──
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Profile Photo
+                Column(
+                  children: [
+                    Container(
+                      width: 80, height: 80,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF14532D), width: 2),
+                        color: const Color(0xFFF0FDF4),
+                        image: (user?.profileImagePath != null && user!.profileImagePath!.isNotEmpty)
+                            ? (user.profileImagePath!.startsWith('http')
+                                ? DecorationImage(image: NetworkImage(user.profileImagePath!), fit: BoxFit.cover)
+                                : File(user.profileImagePath!).existsSync()
+                                    ? DecorationImage(image: FileImage(File(user.profileImagePath!)), fit: BoxFit.cover)
+                                    : null)
+                            : null,
+                      ),
+                      child: (user?.profileImagePath == null ||
+                              user!.profileImagePath!.isEmpty ||
+                              (!user.profileImagePath!.startsWith('http') && !File(user.profileImagePath!).existsSync()))
+                          ? const Center(child: Text('👨‍🌾', style: TextStyle(fontSize: 36)))
+                          : null,
+                    ),
+                    const SizedBox(height: 8),
+                    // QR Code (compact)
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFD1FAE5)),
+                      ),
+                      child: QrImageView(
+                        data: qrPayload,
+                        version: QrVersions.auto,
+                        size: 72,
+                        backgroundColor: Colors.white,
+                        eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Color(0xFF14532D)),
+                        dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Color(0xFF166534)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 14),
+                // Details
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user?.name ?? 'Farmer Name',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF1A1A1A),
+                          letterSpacing: 0.3,
+                          height: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$crop Farmer',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF15803D),
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildDetailRow(Icons.phone_rounded, 'Mobile', mobile),
+                      const SizedBox(height: 6),
+                      _buildDetailRow(Icons.location_on_rounded, 'District', district),
+                      const SizedBox(height: 6),
+                      _buildDetailRow(Icons.landscape_rounded, 'Farm Size', farmSize.replaceAll('acres', 'Acres')),
+                      const SizedBox(height: 6),
+                      _buildDetailRow(Icons.grass_rounded, 'Crop', crop),
+                      if (user?.irrigationType != null) ...[
+                        const SizedBox(height: 6),
+                        _buildDetailRow(Icons.water_drop_rounded, 'Irrigation', user!.irrigationType!),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ── Footer ──
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF0FDF4),
+              border: Border(top: BorderSide(color: Color(0xFFD1FAE5))),
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Powered by AGROKSHA AI  •  Team SARA',
+                  style: TextStyle(
+                    color: Color(0xFF6B7280),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(icon, size: 14, color: const Color(0xFF6B7280)),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ',
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF9CA3AF),
+            letterSpacing: 0.2,
+          ),
+        ),
+        Flexible(
+          child: Text(
+            value,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1F2937),
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Standalone QR section — large, easy to scan, separate from the card
+  Widget _buildStandaloneQr(String qrPayload, String farmerId) {
+    final provider = context.read<AppProvider>();
+    final user = provider.currentUser;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 12, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        children: [
+          // Header
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.eco, color: Colors.greenAccent, size: 24),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF15803D), size: 20),
+              ),
               const SizedBox(width: 8),
-              const Text('AGROKSHA AI', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 2)),
+              const Text(
+                'SCAN TO VERIFY',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1F2937),
+                  letterSpacing: 1.5,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 4),
-          const Text('Smart Farming. Intelligent Future.', style: TextStyle(color: Colors.white70, fontSize: 10)),
+
           const SizedBox(height: 20),
-          
+
+          // Large QR
           Container(
-            width: 100, height: 100,
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 3),
-              image: user?.profileImagePath != null ? DecorationImage(image: FileImage(File(user!.profileImagePath!)), fit: BoxFit.cover) : null,
-              color: Colors.white24,
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFD1FAE5), width: 2),
             ),
-            child: user?.profileImagePath == null ? const Center(child: Text('👨‍🌾', style: TextStyle(fontSize: 40))) : null,
-          ),
-          
-          const SizedBox(height: 16),
-          Text(user?.name ?? 'Farmer Name', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          
-          // Mini Info Row
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(color: Colors.black12, borderRadius: BorderRadius.circular(12)),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('🌾 $crop', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('|', style: TextStyle(color: Colors.white54))),
-                Text('📍 ${user?.district ?? 'Unknown'}', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('|', style: TextStyle(color: Colors.white54))),
-                Text('🚜 ${user?.farmSize?.replaceAll('acres', 'Ac') ?? '0 Ac'}', style: const TextStyle(color: Colors.white, fontSize: 12)),
-              ],
+            child: QrImageView(
+              data: qrPayload,
+              version: QrVersions.auto,
+              size: 200,
+              backgroundColor: Colors.white,
+              eyeStyle: const QrEyeStyle(
+                eyeShape: QrEyeShape.square,
+                color: Color(0xFF14532D),
+              ),
+              dataModuleStyle: const QrDataModuleStyle(
+                dataModuleShape: QrDataModuleShape.square,
+                color: Color(0xFF166534),
+              ),
             ),
           ),
-          
-          const SizedBox(height: 20),
-          Text('Digi Farm ID: $realisticId', style: const TextStyle(color: Colors.white70, fontSize: 12, letterSpacing: 1)),
-          
+
           const SizedBox(height: 16),
-          // Animated QR Glow
-          AnimatedBuilder(
-            animation: _glowCtrl,
-            builder: (context, child) {
-              return Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white, 
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(color: Colors.greenAccent.withOpacity(0.3 * _glowCtrl.value), blurRadius: 15 * _glowCtrl.value, spreadRadius: 5 * _glowCtrl.value)
-                  ],
-                ),
-                child: QrImageView(data: 'AGROKSHA_$realisticId', size: 100, backgroundColor: Colors.white),
-              );
-            },
+
+          // Farmer Name + ID below QR
+          Text(
+            user?.name ?? 'Farmer',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF1F2937),
+            ),
           ),
-          
-          const SizedBox(height: 20),
+          const SizedBox(height: 4),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(color: Colors.greenAccent.withOpacity(0.2), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.greenAccent.withOpacity(0.5))),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.verified_user, color: Colors.greenAccent, size: 16),
-                SizedBox(width: 6),
-                Text('VERIFIED FARMER', style: TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 1)),
-              ],
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              farmerId,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF15803D),
+                letterSpacing: 1.0,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Footer
+          const Text(
+            'Point your camera at this QR code to view farmer details',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11,
+              color: Color(0xFF9CA3AF),
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],

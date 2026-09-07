@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+
 /// ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -106,7 +109,7 @@ extension RiskLevelExtension on RiskLevel {
 
 
 
-enum SoilType { black, red, sandy, loamy, clay }
+enum SoilType { black, red, sandy, loamy, clay, unknown }
 
 
 
@@ -128,67 +131,37 @@ extension SoilTypeExtension on SoilType {
 
       case SoilType.black: return 'Black Soil';
 
-
-
       case SoilType.red: return 'Red Soil';
-
-
 
       case SoilType.sandy: return 'Sandy Soil';
 
-
-
       case SoilType.loamy: return 'Loamy Soil';
-
-
 
       case SoilType.clay: return 'Clay Soil';
 
-
+      case SoilType.unknown: return "Don't Know";
 
     }
-
-
 
   }
 
-
-
-
-
-
-
   String get emoji {
-
-
 
     switch (this) {
 
-
-
       case SoilType.black: return '⚫';
-
-
 
       case SoilType.red: return '🔴';
 
-
-
       case SoilType.sandy: return '🟡';
-
-
 
       case SoilType.loamy: return '🟤';
 
-
-
       case SoilType.clay: return '🟠';
 
-
+      case SoilType.unknown: return '❓';
 
     }
-
-
 
   }
 
@@ -323,153 +296,131 @@ extension SeasonExtension on Season {
 
 
 class WeatherModel {
-
-
-
   final double temperature;
-
-
-
   final double apparentTemperature;
-
-
-
   final double humidity;
-
-
-
   final double rainChance;
-
-
-
   final double windSpeed;
-
-
-
+  final double uvIndex;
   final String condition;
-
-
-
   final String conditionIcon;
-
-
-
   final String locationName;
-
-
-
   final String sunrise;
-
-
-
   final String sunset;
-
-
-
-
-
-
+  final DateTime lastUpdated;
+  final bool isGpsActive;
+  final bool isOffline;
+  final String? villageName;
+  final String gpsStatus;
+  final String weatherAccuracy;
 
   const WeatherModel({
-
-
-
     required this.temperature,
-
-
-
     required this.apparentTemperature,
-
-
-
     required this.humidity,
-
-
-
     required this.rainChance,
-
-
-
     required this.windSpeed,
-
-
-
+    this.uvIndex = 3.5,
     required this.condition,
-
-
-
     required this.conditionIcon,
-
-
-
     required this.locationName,
-
-
-
     required this.sunrise,
-
-
-
     required this.sunset,
-
-
-
+    required this.lastUpdated,
+    this.isGpsActive = true,
+    this.isOffline = false,
+    this.villageName,
+    this.gpsStatus = 'High Accuracy GPS',
+    this.weatherAccuracy = '98% High Accuracy',
   });
 
-
-
-
-
-
-
   factory WeatherModel.fromJson(Map<String, dynamic> json) => WeatherModel(
-
-
-
         temperature: (json['temperature'] as num).toDouble(),
-
-
-
         apparentTemperature: (json['apparentTemperature'] as num? ?? json['temperature'] as num).toDouble(),
-
-
-
         humidity: (json['humidity'] as num).toDouble(),
-
-
-
         rainChance: (json['rainChance'] as num).toDouble(),
-
-
-
         windSpeed: (json['windSpeed'] as num).toDouble(),
-
-
-
+        uvIndex: (json['uvIndex'] as num? ?? 3.5).toDouble(),
         condition: json['condition'] as String,
-
-
-
         conditionIcon: json['conditionIcon'] as String,
-
-
-
         locationName: json['locationName'] as String,
-
-
-
         sunrise: json['sunrise'] as String? ?? '06:00',
-
-
-
         sunset: json['sunset'] as String? ?? '18:30',
-
-
-
+        lastUpdated: json['lastUpdated'] != null ? DateTime.parse(json['lastUpdated'] as String) : DateTime.now(),
+        isGpsActive: json['isGpsActive'] as bool? ?? true,
+        isOffline: json['isOffline'] as bool? ?? false,
+        villageName: json['villageName'] as String?,
+        gpsStatus: json['gpsStatus'] as String? ?? 'High Accuracy GPS',
+        weatherAccuracy: json['weatherAccuracy'] as String? ?? '98% High Accuracy',
       );
 
+  Map<String, dynamic> toJson() => {
+        'temperature': temperature,
+        'apparentTemperature': apparentTemperature,
+        'humidity': humidity,
+        'rainChance': rainChance,
+        'windSpeed': windSpeed,
+        'uvIndex': uvIndex,
+        'condition': condition,
+        'conditionIcon': conditionIcon,
+        'locationName': locationName,
+        'sunrise': sunrise,
+        'sunset': sunset,
+        'lastUpdated': lastUpdated.toIso8601String(),
+        'isGpsActive': isGpsActive,
+        'isOffline': isOffline,
+        'villageName': villageName,
+        'gpsStatus': gpsStatus,
+        'weatherAccuracy': weatherAccuracy,
+      };
 
+  WeatherModel copyWith({
+    double? temperature,
+    double? apparentTemperature,
+    double? humidity,
+    double? rainChance,
+    double? windSpeed,
+    double? uvIndex,
+    String? condition,
+    String? conditionIcon,
+    String? locationName,
+    String? sunrise,
+    String? sunset,
+    DateTime? lastUpdated,
+    bool? isGpsActive,
+    bool? isOffline,
+  }) {
+    return WeatherModel(
+      temperature: temperature ?? this.temperature,
+      apparentTemperature: apparentTemperature ?? this.apparentTemperature,
+      humidity: humidity ?? this.humidity,
+      rainChance: rainChance ?? this.rainChance,
+      windSpeed: windSpeed ?? this.windSpeed,
+      uvIndex: uvIndex ?? this.uvIndex,
+      condition: condition ?? this.condition,
+      conditionIcon: conditionIcon ?? this.conditionIcon,
+      locationName: locationName ?? this.locationName,
+      sunrise: sunrise ?? this.sunrise,
+      sunset: sunset ?? this.sunset,
+      lastUpdated: lastUpdated ?? this.lastUpdated,
+      isGpsActive: isGpsActive ?? this.isGpsActive,
+      isOffline: isOffline ?? this.isOffline,
+    );
+  }
+}
 
+class FarmerAdvisory {
+  final String title;
+  final String subtitle;
+  final String status;
+  final String icon;
+
+  const FarmerAdvisory({
+    required this.title,
+    required this.subtitle,
+    required this.status,
+    required this.icon,
+  });
 }
 
 
@@ -1283,11 +1234,11 @@ class CropHistory {
   });
 
   factory CropHistory.fromJson(Map<String, dynamic> json) => CropHistory(
-        year: json['year'] as String,
-        cropName: json['cropName'] as String,
-        yieldStr: json['yieldStr'] as String?,
-        season: json['season'] as String?,
-        secondaryCrop: json['secondaryCrop'] as String?,
+        year: json['year']?.toString() ?? '',
+        cropName: json['cropName']?.toString() ?? '',
+        yieldStr: json['yieldStr']?.toString(),
+        season: json['season']?.toString(),
+        secondaryCrop: json['secondaryCrop']?.toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -1306,12 +1257,12 @@ class UserModel {
   final String? mobile;
   final String? location; // Keep for legacy
   final int? age; // Keep for legacy
-  final String? farmSize; // e.g. '2 acres'
+  final String? farmSize; // e.g. '2 acres' — legacy
   final List<String> preferredCrops;
   final String? profileImagePath;
   final List<String> pastCrops; // Legacy string list
 
-  // New Premium Fields
+  // Premium Profile Fields
   final String? gender;
   final String? dob;
   final String? aadhaar;
@@ -1326,6 +1277,22 @@ class UserModel {
   final List<CropHistory> cropHistoryList;
   final String role; // 'farmer', 'field_assistant', 'admin'
   final String? sessionToken;
+
+  // Registration Wizard Fields
+  final String? primaryCrop;
+  final String? secondaryCrop;
+  final String? farmSizeAcres; // e.g. '3.5'
+  final double? latitude;
+  final double? longitude;
+  final bool termsAccepted;
+  final bool privacyPolicyAccepted;
+  final bool aiDisclaimerAccepted;
+  final String? acceptedAt;
+  final String? farmerId; // AGS-DIST-YEAR-HASH
+  final String? registrationDate;
+  final bool onboardingComplete;
+  final String? preferredLanguage;
+  final String? qrData;
 
   const UserModel({
     required this.id,
@@ -1352,15 +1319,42 @@ class UserModel {
     this.cropHistoryList = const [],
     this.role = 'farmer',
     this.sessionToken,
+    this.primaryCrop,
+    this.secondaryCrop,
+    this.farmSizeAcres,
+    this.latitude,
+    this.longitude,
+    this.termsAccepted = false,
+    this.privacyPolicyAccepted = false,
+    this.aiDisclaimerAccepted = false,
+    this.acceptedAt,
+    this.farmerId,
+    this.registrationDate,
+    this.onboardingComplete = false,
+    this.preferredLanguage,
+    this.qrData,
   });
 
   bool get isProfileComplete => mobile != null && mobile!.isNotEmpty && age != null;
 
+  /// True when the full 7-step onboarding wizard has been completed
+  bool get isFullyOnboarded => onboardingComplete;
+
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    int? parsedExpYears;
+    final expValue = json['experienceYears'];
+    if (expValue != null) {
+      if (expValue is int) {
+        parsedExpYears = expValue;
+      } else if (expValue is String) {
+        parsedExpYears = int.tryParse(expValue);
+      }
+    }
+
     return UserModel(
       id: json['id'] as String,
-      name: json['name'] as String,
-      email: json['email'] as String,
+      name: json['name'] as String? ?? '',
+      email: json['email'] as String? ?? '',
       mobile: json['mobile'] as String?,
       location: json['location'] as String?,
       age: json['age'] as int?,
@@ -1378,12 +1372,26 @@ class UserModel {
       soilType: json['soilType'] as String?,
       irrigationType: json['irrigationType'] as String?,
       cropStage: json['cropStage'] as String?,
-      experienceYears: json['experienceYears'] as int?,
+      experienceYears: parsedExpYears,
       cropHistoryList: json['cropHistoryList'] != null
           ? (json['cropHistoryList'] as List).map((i) => CropHistory.fromJson(i as Map<String, dynamic>)).toList()
           : [],
       role: json['role'] as String? ?? 'farmer',
       sessionToken: json['sessionToken'] as String?,
+      primaryCrop: json['primaryCrop'] as String?,
+      secondaryCrop: json['secondaryCrop'] as String?,
+      farmSizeAcres: json['farmSizeAcres'] as String?,
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      termsAccepted: json['termsAccepted'] as bool? ?? false,
+      privacyPolicyAccepted: json['privacyPolicyAccepted'] as bool? ?? false,
+      aiDisclaimerAccepted: json['aiDisclaimerAccepted'] as bool? ?? false,
+      acceptedAt: json['acceptedAt'] as String?,
+      farmerId: json['farmerId'] as String?,
+      registrationDate: json['registrationDate'] as String?,
+      onboardingComplete: json['onboardingComplete'] as bool? ?? false,
+      preferredLanguage: json['preferredLanguage'] as String?,
+      qrData: json['qrData'] as String?,
     );
   }
 
@@ -1412,6 +1420,20 @@ class UserModel {
     List<CropHistory>? cropHistoryList,
     String? role,
     String? sessionToken,
+    String? primaryCrop,
+    String? secondaryCrop,
+    String? farmSizeAcres,
+    double? latitude,
+    double? longitude,
+    bool? termsAccepted,
+    bool? privacyPolicyAccepted,
+    bool? aiDisclaimerAccepted,
+    String? acceptedAt,
+    String? farmerId,
+    String? registrationDate,
+    bool? onboardingComplete,
+    String? preferredLanguage,
+    String? qrData,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -1438,241 +1460,116 @@ class UserModel {
       cropHistoryList: cropHistoryList ?? this.cropHistoryList,
       role: role ?? this.role,
       sessionToken: sessionToken ?? this.sessionToken,
+      primaryCrop: primaryCrop ?? this.primaryCrop,
+      secondaryCrop: secondaryCrop ?? this.secondaryCrop,
+      farmSizeAcres: farmSizeAcres ?? this.farmSizeAcres,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      termsAccepted: termsAccepted ?? this.termsAccepted,
+      privacyPolicyAccepted: privacyPolicyAccepted ?? this.privacyPolicyAccepted,
+      aiDisclaimerAccepted: aiDisclaimerAccepted ?? this.aiDisclaimerAccepted,
+      acceptedAt: acceptedAt ?? this.acceptedAt,
+      farmerId: farmerId ?? this.farmerId,
+      registrationDate: registrationDate ?? this.registrationDate,
+      onboardingComplete: onboardingComplete ?? this.onboardingComplete,
+      preferredLanguage: preferredLanguage ?? this.preferredLanguage,
+      qrData: qrData ?? this.qrData,
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'email': email,
-        'mobile': mobile,
-        'location': location,
-        'age': age,
-        'farmSize': farmSize,
-        'preferredCrops': preferredCrops,
-        'profileImagePath': profileImagePath,
-        'pastCrops': pastCrops,
-        'gender': gender,
-        'dob': dob,
-        'aadhaar': aadhaar,
-        'state': state,
-        'district': district,
-        'mandal': mandal,
-        'village': village,
-        'soilType': soilType,
-        'irrigationType': irrigationType,
-        'cropStage': cropStage,
-        'experienceYears': experienceYears,
-        'cropHistoryList': cropHistoryList.map((e) => e.toJson()).toList(),
-      };
+  Map<String, dynamic> toJson() {
+    final map = <String, dynamic>{
+      'id': id,
+      'name': name,
+      'email': email,
+      'onboardingComplete': onboardingComplete,
+      'preferredLanguage': preferredLanguage,
+      'termsAccepted': termsAccepted,
+      'privacyPolicyAccepted': privacyPolicyAccepted,
+      'aiDisclaimerAccepted': aiDisclaimerAccepted,
+    };
+    if (mobile != null) map['mobile'] = mobile;
+    if (location != null) map['location'] = location;
+    if (age != null) map['age'] = age;
+    if (farmSize != null) map['farmSize'] = farmSize;
+    if (farmSizeAcres != null) map['farmSizeAcres'] = farmSizeAcres;
+    if (profileImagePath != null) map['profileImagePath'] = profileImagePath;
+    if (gender != null) map['gender'] = gender;
+    if (dob != null) map['dob'] = dob;
+    if (aadhaar != null) map['aadhaar'] = aadhaar;
+    if (state != null) map['state'] = state;
+    if (district != null) map['district'] = district;
+    if (mandal != null) map['mandal'] = mandal;
+    if (village != null) map['village'] = village;
+    if (soilType != null) map['soilType'] = soilType;
+    if (irrigationType != null) map['irrigationType'] = irrigationType;
+    if (cropStage != null) map['cropStage'] = cropStage;
+    if (experienceYears != null) map['experienceYears'] = experienceYears;
+    if (primaryCrop != null) map['primaryCrop'] = primaryCrop;
+    if (secondaryCrop != null) map['secondaryCrop'] = secondaryCrop;
+    if (latitude != null) map['latitude'] = latitude;
+    if (longitude != null) map['longitude'] = longitude;
+    if (farmerId != null) map['farmerId'] = farmerId;
+    if (registrationDate != null) map['registrationDate'] = registrationDate;
+    if (qrData != null) map['qrData'] = qrData;
+    if (preferredCrops.isNotEmpty) map['preferredCrops'] = preferredCrops;
+    if (pastCrops.isNotEmpty) map['pastCrops'] = pastCrops;
+    if (cropHistoryList.isNotEmpty) {
+      map['cropHistoryList'] = cropHistoryList.map((e) => e.toJson()).toList();
+    }
+    return map;
+  }
 }
 
-// ══════════════════════════════════════════════════════════════════════════════
-// ═════════════════════════
-
-
-
 class CropTrackerEntry {
-
-
-
   final String id;
-
-
-
   final String cropName;
-
-
-
   final String cropEmoji;
-
-
-
   final DateTime sowingDate;
-
-
-
   final String? fieldNote;
 
-
-
-
-
-
-
   const CropTrackerEntry({
-
-
-
     required this.id,
-
-
-
     required this.cropName,
-
-
-
     required this.cropEmoji,
-
-
-
     required this.sowingDate,
-
-
-
     this.fieldNote,
-
-
-
   });
-
-
-
-
-
-
-
-  /// Age in days from sowing to today
-
-
 
   int get ageInDays => DateTime.now().difference(sowingDate).inDays;
 
-
-
-
-
-
-
   Map<String, dynamic> toJson() => {
-
-
-
         'id': id,
-
-
-
         'cropName': cropName,
-
-
-
         'cropEmoji': cropEmoji,
-
-
-
         'sowingDate': sowingDate.toIso8601String(),
-
-
-
         'fieldNote': fieldNote,
-
-
-
       };
 
-
-
-
-
-
-
   factory CropTrackerEntry.fromJson(Map<String, dynamic> json) => CropTrackerEntry(
-
-
-
         id: json['id'] as String,
-
-
-
         cropName: json['cropName'] as String,
-
-
-
         cropEmoji: json['cropEmoji'] as String,
-
-
-
         sowingDate: DateTime.parse(json['sowingDate'] as String),
-
-
-
         fieldNote: json['fieldNote'] as String?,
-
-
-
       );
-
-
-
 }
-
-
-
-
-
-
-
-// ══════════════════════════════════════════════════════════════════════════════
-
-
-
-// DAILY CARE TIP
-
-
-
-// ══════════════════════════════════════════════════════════════════════════════
-
-
 
 class DailyCareTip {
-
-
-
   final String emoji;
-
-
-
   final String title;
-
-
-
   final String message;
-
-
-
-  final String category; // 'watering', 'fertilizer', 'pest', 'weather', 'harvest'
-
-
-
-
-
-
+  final String category;
 
   const DailyCareTip({
-
-
-
     required this.emoji,
-
-
-
     required this.title,
-
-
-
     required this.message,
-
-
-
     required this.category,
-
-
-
   });
-
-
-
 }
+
+
 
 
 

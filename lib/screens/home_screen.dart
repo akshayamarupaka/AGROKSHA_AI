@@ -47,8 +47,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _pages = [
       _DashboardBody(onSwitchTab: (i) => setState(() => _currentTab = i)),
       MarketScreen(),
-      CropTrackerScreen(),
-      SchemesScreen(),
+      DiseaseDiagnosisScreen(),
+      AgrokshaSangamScreen(),
       SettingsScreen(),
     ];
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -141,9 +141,9 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _navItem(0, Icons.dashboard_rounded, Icons.dashboard_outlined, 'Home'),
-              _navItem(1, Icons.bar_chart_rounded, Icons.bar_chart_outlined, 'Market'),
-              _navItem(2, Icons.grass_rounded, Icons.grass_outlined, 'Tracker'),
-              _navItemBadge(3, Icons.account_balance_rounded, Icons.account_balance_outlined, 'Schemes', Colors.orange),
+              _navItem(1, Icons.storefront_rounded, Icons.storefront_outlined, 'Market Prices'),
+              _navItem(2, Icons.biotech_rounded, Icons.biotech_outlined, 'AI Diagnosis'),
+              _navItem(3, Icons.groups_rounded, Icons.groups_outlined, 'Rythu Sangam'),
               _navItem(4, Icons.settings_rounded, Icons.settings_outlined, 'Settings'),
             ],
           ),
@@ -306,96 +306,107 @@ class _DashboardBody extends StatelessWidget {
                              Row(
                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                children: [
+                                 Expanded(
+                                   child: Row(
+                                     children: [
+                                       Container(
+                                         width: 40,
+                                         height: 40,
+                                         decoration: BoxDecoration(
+                                           color: Colors.white,
+                                           borderRadius: BorderRadius.circular(10),
+                                           boxShadow: [
+                                             BoxShadow(
+                                               color: Colors.black.withValues(alpha: 0.1),
+                                               blurRadius: 8,
+                                             ),
+                                           ],
+                                         ),
+                                         child: ClipRRect(
+                                           borderRadius: BorderRadius.circular(10),
+                                           child: Image.asset(
+                                             'assets/images/agroksha_logo.png',
+                                             fit: BoxFit.cover,
+                                             errorBuilder: (_, __, ___) => const Icon(Icons.agriculture_rounded, color: Colors.green, size: 24),
+                                           ),
+                                         ),
+                                       ),
+                                       const SizedBox(width: 12),
+                                       Expanded(
+                                         child: Column(
+                                           crossAxisAlignment: CrossAxisAlignment.start,
+                                           mainAxisSize: MainAxisSize.min,
+                                           children: [
+                                             Text(
+                                               translate(S.appName, lang),
+                                               maxLines: 1,
+                                               overflow: TextOverflow.ellipsis,
+                                               style: const TextStyle(
+                                                 color: Colors.white,
+                                                 fontSize: 18,
+                                                 fontWeight: FontWeight.w900,
+                                                 letterSpacing: 2,
+                                               ),
+                                             ),
+                                             Text(
+                                               translate(S.devTeam, lang),
+                                               maxLines: 1,
+                                               overflow: TextOverflow.ellipsis,
+                                               style: TextStyle(
+                                                 color: Colors.white.withValues(alpha: 0.6),
+                                                 fontSize: 10,
+                                                 letterSpacing: 0.5,
+                                               ),
+                                             ),
+                                           ],
+                                         ),
+                                       ),
+                                     ],
+                                   ),
+                                 ),
+                                 const SizedBox(width: 16),
                                  Row(
+                                   mainAxisSize: MainAxisSize.min,
                                    children: [
-                                     Container(
-                                       width: 40,
-                                       height: 40,
-                                       decoration: BoxDecoration(
-                                         color: Colors.white,
-                                         borderRadius: BorderRadius.circular(10),
-                                         boxShadow: [
-                                           BoxShadow(
-                                             color: Colors.black.withValues(alpha: 0.1),
-                                             blurRadius: 8,
-                                           ),
-                                         ],
-                                       ),
-                                       child: ClipRRect(
-                                         borderRadius: BorderRadius.circular(10),
-                                         child: Image.asset(
-                                           'assets/images/agroksha_logo.png',
-                                           fit: BoxFit.cover,
-                                           errorBuilder: (_, __, ___) => const Icon(Icons.agriculture_rounded, color: Colors.green, size: 24),
-                                         ),
-                                       ),
+                                     _appBarBtn(
+                                       provider.isDarkMode
+                                           ? Icons.light_mode_rounded
+                                           : Icons.dark_mode_rounded,
+                                       provider.toggleTheme,
                                      ),
-                                     const SizedBox(width: 12),
-                                     Column(
-                                       crossAxisAlignment: CrossAxisAlignment.start,
-                                       children: [
-                                         Text(
-                                           translate(S.appName, lang),
-                                           style: TextStyle(
+                                     const SizedBox(width: 8),
+                                     GestureDetector(
+                                       onTap: () {
+                                         // Cycle languages
+                                         final idx =
+                                             AppLanguage.values.indexOf(provider.language);
+                                         provider.setLanguage(
+                                           AppLanguage
+                                               .values[(idx + 1) % AppLanguage.values.length],
+                                         );
+                                       },
+                                       child: Container(
+                                         padding: const EdgeInsets.symmetric(
+                                             horizontal: 12, vertical: 8),
+                                         decoration: BoxDecoration(
+                                           color: Colors.white.withValues(alpha: 0.15),
+                                           borderRadius: BorderRadius.circular(50),
+                                         ),
+                                         child: Text(
+                                           provider.language.displayName,
+                                           style: const TextStyle(
                                              color: Colors.white,
-                                             fontSize: 18,
-                                             fontWeight: FontWeight.w900,
-                                             letterSpacing: 2,
+                                             fontSize: 11,
+                                             fontWeight: FontWeight.w700,
                                            ),
                                          ),
-                                         Text(
-                                           translate(S.devTeam, lang),
-                                           style: TextStyle(
-                                             color: Colors.white.withValues(alpha: 0.6),
-                                             fontSize: 10,
-                                             letterSpacing: 0.5,
-                                           ),
-                                         ),
-                                       ],
+                                       ),
                                      ),
                                    ],
                                  ),
-                                Row(
-                                  children: [
-                                    _appBarBtn(
-                                      provider.isDarkMode
-                                          ? Icons.light_mode_rounded
-                                          : Icons.dark_mode_rounded,
-                                      provider.toggleTheme,
-                                    ),
-                                    SizedBox(width: 8),
-                                    GestureDetector(
-                                      onTap: () {
-                                        // Cycle languages
-                                        final idx =
-                                            AppLanguage.values.indexOf(provider.language);
-                                        provider.setLanguage(
-                                          AppLanguage
-                                              .values[(idx + 1) % AppLanguage.values.length],
-                                        );
-                                      },
-                                      child: Container(
-                                        padding: EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 8),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white.withValues(alpha: 0.15),
-                                          borderRadius: BorderRadius.circular(50),
-                                        ),
-                                        child: Text(
-                                          provider.language.displayName,
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            SizedBox(height: 14),
+                               ],
+                             ),
+                             SizedBox(height: 14),
                             // Greeting + name
                             Text(
                               _greet(),
@@ -405,9 +416,8 @@ class _DashboardBody extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              provider.currentUser?.name ??
-                                  translate(S.farmerFriend, lang),
-                              style: TextStyle(
+                              provider.getLocalizedUserName(),
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 22,
                                 fontWeight: FontWeight.w800,

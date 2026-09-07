@@ -1,10 +1,13 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/foundation.dart';
+import 'package:agrokshaai/config/env.dart';
 
 class SupabaseAuthService {
   static final SupabaseClient _supabase = Supabase.instance.client;
-  static final GoogleSignIn _googleSignIn = GoogleSignIn();
+  static final GoogleSignIn _googleSignIn = GoogleSignIn(
+    serverClientId: Env.googleWebClientId,
+  );
 
   // Expose auth state stream
   static Stream<AuthState> get authStateChanges => _supabase.auth.onAuthStateChange;
@@ -17,11 +20,13 @@ class SupabaseAuthService {
   static Future<AuthResponse> signUpWithEmail({
     required String email,
     required String password,
+    Map<String, dynamic>? data,
   }) async {
     try {
       return await _supabase.auth.signUp(
         email: email,
         password: password,
+        data: data,
       );
     } on AuthException catch (e) {
       throw e.message;
@@ -81,6 +86,33 @@ class SupabaseAuthService {
   static Future<AuthResponse> signInAnonymously() async {
     try {
       return await _supabase.auth.signInAnonymously();
+    } on AuthException catch (e) {
+      throw e.message;
+    }
+  }
+
+  // ── Phone OTP Sign-In ──────────────────────────────────────────────────
+
+  static Future<void> sendOtpToPhone(String phoneNumber) async {
+    try {
+      await _supabase.auth.signInWithOtp(
+        phone: phoneNumber,
+      );
+    } on AuthException catch (e) {
+      throw e.message;
+    }
+  }
+
+  static Future<AuthResponse> verifyPhoneOtp({
+    required String phoneNumber,
+    required String token,
+  }) async {
+    try {
+      return await _supabase.auth.verifyOTP(
+        phone: phoneNumber,
+        token: token,
+        type: OtpType.sms,
+      );
     } on AuthException catch (e) {
       throw e.message;
     }

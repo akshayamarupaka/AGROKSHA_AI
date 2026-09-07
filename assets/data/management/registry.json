@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "lastUpdated": "2026-09-01T00:00:00Z",
+  "treatments": [
+    {
+      "treatmentId": "rice_leaf_folder_chlorantraniliprole",
+      "conditionId": "rice_leaf_folder",
+      "cropId": "rice",
+      "managementType": "chemical",
+      "activeIngredient": "Chlorantraniliprole",
+      "formulation": "18.5% SC",
+      "sourceStatedDose": "150 ml/ha",
+      "calculatedDose": "0.3 ml/L",
+      "waterVolume": "500 L/ha",
+      "applicationMethod": "Foliar Spray",
+      "applicationTiming": "At ETL (1-2 damaged folded leaves per hill)",
+      "etlSpecification": "1-2 damaged folded leaves per hill",
+      "phiDays": 14,
+      "precautions": "Do not apply more than twice per crop season.",
+      "restrictions": "Avoid application during peak honeybee foraging hours.",
+      "agronomicSource": {
+        "sourceId": "icar_rice_pop_2023_chlorantraniliprole",
+        "sourceTitle": "ICAR-NRRI Package of Practices for Rice Pest Management",
+        "sourceOrganization": "ICAR - National Rice Research Institute",
+        "sourceType": "icarPackageOfPractices",
+        "verificationStatus": "verified"
+      },
+      "verificationStatus": "verified",
+      "version": "1.0.0"
+    }
+  ]
+}

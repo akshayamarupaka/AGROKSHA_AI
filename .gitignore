@@ -55,6 +55,7 @@ docs/*.pdf
 *.jks
 *.txt
 lib/config/env.g.dart
-
-
-
+android/build/
+.agents/
+screencap.png
+supabase/.temp/

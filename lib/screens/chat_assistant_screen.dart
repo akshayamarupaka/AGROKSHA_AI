@@ -63,7 +63,8 @@ const _suggestedTa = [
 ];
 class ChatAssistantScreen extends StatefulWidget {
   final bool autoListen;
-  const ChatAssistantScreen({super.key, this.autoListen = false});
+  final String? initialMessage;
+  const ChatAssistantScreen({super.key, this.autoListen = false, this.initialMessage});
   @override
   State<ChatAssistantScreen> createState() => _ChatAssistantScreenState();
 }
@@ -86,7 +87,11 @@ class _ChatAssistantScreenState extends State<ChatAssistantScreen>
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _addInitialGreeting();
-      if (widget.autoListen) {
+      if (widget.initialMessage != null && widget.initialMessage!.isNotEmpty) {
+        Future.delayed(const Duration(milliseconds: 500), () {
+          _sendMessage(widget.initialMessage!);
+        });
+      } else if (widget.autoListen) {
         Future.delayed(const Duration(milliseconds: 1300), _toggleListening);
       }
     });
@@ -157,9 +162,9 @@ class _ChatAssistantScreenState extends State<ChatAssistantScreen>
     );
     // Detect if it's an error fallback response
     final hasFailed = response.contains('network') ||
-        response.contains('నెట�?‌వర�?క�?') ||
+        response.contains('నెట్‌వర్క్') ||
         response.contains('unavailable') ||
-        response.contains('అంద�?బాట�?లో లేద�?');
+        response.contains('అందుబాటులో లేదు');
     // Update history for multi-turn context
     _history.add(ChatEntry(role: 'user', content: trimmed));
     _history.add(ChatEntry(role: 'assistant', content: response));
@@ -302,7 +307,7 @@ class _ChatAssistantScreenState extends State<ChatAssistantScreen>
                   child: const Text('AI', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900))),
               ]),
               Text(
-                'Assistant  Online',
+                'Assistant • Online',
                 style: TextStyle(
                     fontSize: 10,
                     color: AppColors.riskLow,
@@ -356,7 +361,7 @@ class _ChatAssistantScreenState extends State<ChatAssistantScreen>
       children: [
         const SizedBox(height: 4),
         Text(
-          language == AppLanguage.telugu ? '💡 ప�?రాంప�?ట�? ప�?రశ�?నల�?:' : '💡 Suggested questions:',
+          language == AppLanguage.telugu ? '💡 ప్రాంప్ట్ ప్రశ్నలు:' : '💡 Suggested questions:',
           style: const TextStyle(
               fontSize: 11, color: AppColors.textLight, fontWeight: FontWeight.w600),
         ),
@@ -495,7 +500,7 @@ class _ChatAssistantScreenState extends State<ChatAssistantScreen>
                             Text(
                               context.read<AppProvider>().language ==
                                       AppLanguage.telugu
-                                  ? 'మళ�?ళీ ప�?రయత�?నించ�?'
+                                  ? 'మళ్ళీ ప్రయత్నించండి'
                                   : 'Tap to retry',
                               style: const TextStyle(
                                   fontSize: 11,

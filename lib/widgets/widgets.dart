@@ -1373,47 +1373,18 @@ class CropRiskCard extends StatelessWidget {
 
 
 
-                    Text(
-
-
-
-
-                      crop.description ?? '',
-
-
-
-
-                      style: TextStyle(
-
-
-
-
-                        fontSize: 11,
-
-
-
-
-                        color: isDark ? AppColors.darkTextMedium : AppColors.textLight,
-
-
-
-
+                    Expanded(
+                      child: Text(
+                        crop.description ?? '',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? AppColors.darkTextMedium : AppColors.textLight,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-
-
-
-
-                      maxLines: 1,
-
-
-
-
-                      overflow: TextOverflow.ellipsis,
-
-
-
-
                     ),
+                    const SizedBox(width: 8),
 
 
 

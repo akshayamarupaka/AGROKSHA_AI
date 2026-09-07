@@ -210,7 +210,7 @@ class _CropTrackerScreenState extends State<CropTrackerScreen> {
 
 
 
-  void _addEntry() {
+  Future<void> _addEntry() async {
 
 
 
@@ -246,7 +246,7 @@ class _CropTrackerScreenState extends State<CropTrackerScreen> {
 
 
 
-    context.read<AppProvider>().addCropEntry(entry);
+    await context.read<AppProvider>().addCropEntry(entry);
 
 
 
@@ -595,25 +595,27 @@ class _CropTrackerScreenState extends State<CropTrackerScreen> {
 
 
                 if (provider.cropEntries.isEmpty && !_adding)
-
-
-
-                  const AgriEmptyState(
-
-
-
+                  AgriEmptyState(
                     emoji: '🌱',
-
-
-
                     title: 'No crops tracked yet',
-
-
-
-                    subtitle: 'Tap "Add Crop" above to start tracking your crop growth stages',
-
-
-
+                    subtitle: 'Tap "Add Crop" below or above to start tracking your crop growth stages',
+                    action: Padding(
+                      padding: const EdgeInsets.only(top: 16.0),
+                      child: ElevatedButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _adding = true;
+                          });
+                        },
+                        icon: const Icon(Icons.add_rounded, color: Colors.white),
+                        label: const Text('Add Crop', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.teal,
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
                   )
 
 

@@ -23,6 +23,7 @@
 
 
 
+import 'dart:io';
 import 'package:flutter/material.dart';
 
 
@@ -208,77 +209,34 @@ class ProfileScreen extends StatelessWidget {
 
 
 
-                          Container(
-
-
-
-
-                            width: 88,
-
-
-
-
-                            height: 88,
-
-
-
-
-                            decoration: BoxDecoration(
-
-
-
-
-                              color: Colors.white.withValues(alpha: 0.2),
-
-
-
-
-                              shape: BoxShape.circle,
-
-
-
-
-                              border: Border.all(
-
-
-
-
-                                color: Colors.white.withValues(alpha: 0.4),
-
-
-
-
-                                width: 3,
-
-
-
-
-                              ),
-
-
-
-
-                            ),
-
-
-
-
-                            child: const Center(
-
-
-
-
-                              child: Text('👨‍🌾', style: TextStyle(fontSize: 44)),
-
-
-
-
-                            ),
-
-
-
-
-                          ).animate().scale(delay: 100.ms, curve: Curves.easeOutBack),
+                          Builder(
+                            builder: (context) {
+                              final imgPath = user?.profileImagePath;
+                              final isHttp = imgPath != null && imgPath.startsWith('http');
+                              final isFile = imgPath != null && !isHttp && !imgPath.contains('👨‍🌾') && !imgPath.contains('👳‍♂️') && !imgPath.contains('👩‍🌾') && !imgPath.contains('🧕');
+                              
+                              return Container(
+                                width: 88,
+                                height: 88,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.2),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.4),
+                                    width: 3,
+                                  ),
+                                  image: isHttp
+                                      ? DecorationImage(image: NetworkImage(imgPath), fit: BoxFit.cover)
+                                      : (isFile ? DecorationImage(image: FileImage(File(imgPath)), fit: BoxFit.cover) : null),
+                                ),
+                                child: (!isHttp && !isFile)
+                                    ? Center(
+                                        child: Text(imgPath ?? '👨‍🌾', style: const TextStyle(fontSize: 44)),
+                                      )
+                                    : null,
+                              ).animate().scale(delay: 100.ms, curve: Curves.easeOutBack);
+                            },
+                          ),
 
 
 

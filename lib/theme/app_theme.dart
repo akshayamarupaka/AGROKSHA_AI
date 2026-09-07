@@ -378,6 +378,17 @@ class AppColors {
 
 
 
+  static const LinearGradient otpButtonGradient = LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: [Color(0xFF2E9659), Color(0xFFFFA726), Color(0xFFFF8F00)],
+  );
+
+  static const LinearGradient loginButtonGradient = LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: [Color(0xFF1A5E20), Color(0xFF2E9659), Color(0xFF388E3C)],
+  );
 }
 
 

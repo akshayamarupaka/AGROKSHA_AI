@@ -1,0 +1,151 @@
+{
+  "datasetId": "icar_rice_maize",
+  "totalImages": 852,
+  "summaryByCrop": {
+    "maize": 400,
+    "rice": 452
+  },
+  "summaryByCategory": {
+    "disease": 400,
+    "healthy": 100,
+    "pest": 352
+  },
+  "classes": [
+    {
+      "crop": "maize",
+      "category": "disease",
+      "originalLabel": "01_maydis_leaf_blight",
+      "canonicalLabel": "maize_maydis_leaf_blight",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "maize",
+      "category": "disease",
+      "originalLabel": "02_turcicum_leaf_blight",
+      "canonicalLabel": "maize_turcicum_leaf_blight",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "maize",
+      "category": "disease",
+      "originalLabel": "03_curvularia_leaf_spot",
+      "canonicalLabel": "maize_curvularia_leaf_spot",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "maize",
+      "category": "disease",
+      "originalLabel": "04_sorghum_downy_mildew",
+      "canonicalLabel": "maize_sorghum_downy_mildew",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "maize",
+      "category": "healthy",
+      "originalLabel": "Healthy",
+      "canonicalLabel": "maize_healthy",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "maize",
+      "category": "pest",
+      "originalLabel": "01_aphid",
+      "canonicalLabel": "maize_aphid",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "maize",
+      "category": "pest",
+      "originalLabel": "02_fall_armyworm",
+      "canonicalLabel": "maize_fall_armyworm",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "maize",
+      "category": "pest",
+      "originalLabel": "03_FAW_symptoms",
+      "canonicalLabel": "maize_faw_symptoms",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "disease",
+      "originalLabel": "01_Bacterial_leaf_blight",
+      "canonicalLabel": "rice_bacterial_leaf_blight",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "disease",
+      "originalLabel": "02_Brown_spot",
+      "canonicalLabel": "rice_brown_spot",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "disease",
+      "originalLabel": "03_False_smut",
+      "canonicalLabel": "rice_false_smut",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "disease",
+      "originalLabel": "04_leaf_sheath_blight",
+      "canonicalLabel": "rice_sheath_blight",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "healthy",
+      "originalLabel": "Healthy",
+      "canonicalLabel": "rice_healthy",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "pest",
+      "originalLabel": "05_Leaf_folder",
+      "canonicalLabel": "rice_leaf_folder",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "pest",
+      "originalLabel": "06_Rice_skipper",
+      "canonicalLabel": "rice_rice_skipper",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "pest",
+      "originalLabel": "07_White_stem_borer",
+      "canonicalLabel": "rice_white_stem_borer",
+      "imageCount": 52,
+      "mappingStatus": "VERIFIED"
+    },
+    {
+      "crop": "rice",
+      "category": "pest",
+      "originalLabel": "08_Yellow_stem_borer",
+      "canonicalLabel": "rice_yellow_stem_borer",
+      "imageCount": 50,
+      "mappingStatus": "VERIFIED"
+    }
+  ]
+}

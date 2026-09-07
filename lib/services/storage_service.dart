@@ -17,6 +17,10 @@ class StorageService {
   static const _keyVoiceSpeed = 'agri_voice_speed';
   static const _keyLoginAttempts = 'agri_login_attempts';
   static const _keyLockoutTime = 'agri_lockout_time';
+  static const _keyCropEntries = 'agri_crop_entries';
+  static const _keyHasAcceptedTerms = 'hasAcceptedTermsLocallyV2';
+  static const _keyUserModel = 'agri_user_model';
+  static const _keyLastTab = 'agri_last_tab';
 
   final FlutterSecureStorage _secureStorage;
   final Map<String, String> _cache = {};
@@ -128,7 +132,18 @@ class StorageService {
     await _write(_keyLoginAttempts, attempts.toString());
   }
   
-  Future<void> setLockoutTime(DateTime time) => _write(_keyLockoutTime, time.toIso8601String());
+  Future<void> setLockoutTime(DateTime? time) async {
+    if (time == null) {
+      await _delete(_keyLockoutTime);
+    } else {
+      await _write(_keyLockoutTime, time.toIso8601String());
+    }
+  }
+
+  // ── Crop Tracker Fallback ──
+  Future<void> setCropEntries(String jsonStr) => _write(_keyCropEntries, jsonStr);
+  String? getCropEntries() => _cache[_keyCropEntries];
+
   DateTime? getLockoutTime() {
     final val = _cache[_keyLockoutTime];
     if (val == null) return null;
@@ -140,9 +155,64 @@ class StorageService {
     await _delete(_keyLockoutTime);
   }
 
+  // ── Terms Acceptance ──
+  Future<void> setHasAcceptedTerms(bool value) async {
+    await _write(_keyHasAcceptedTerms, value.toString());
+  }
+
+  bool getHasAcceptedTerms() {
+    return _cache[_keyHasAcceptedTerms] == 'true';
+  }
+
+  Future<void> saveLegalAcceptance({
+    required String privacyVer,
+    required String termsVer,
+    required String disclaimerVer,
+  }) async {
+    await Future.wait([
+      _write('agri_privacy_ver', privacyVer),
+      _write('agri_terms_ver', termsVer),
+      _write('agri_disclaimer_ver', disclaimerVer),
+      _write('agri_legal_accepted_at', DateTime.now().toIso8601String()),
+      setHasAcceptedTerms(true),
+    ]);
+  }
+
+  bool hasAcceptedCurrentLegal({
+    required String reqPrivacyVer,
+    required String reqTermsVer,
+    required String reqDisclaimerVer,
+  }) {
+    final pVer = _cache['agri_privacy_ver'];
+    final tVer = _cache['agri_terms_ver'];
+    final dVer = _cache['agri_disclaimer_ver'];
+    return pVer == reqPrivacyVer && tVer == reqTermsVer && dVer == reqDisclaimerVer;
+  }
+
   // ── Selected Crop ──
   Future<void> setSelectedCrop(String crop) => _write(_keySelectedCrop, crop);
   String getSelectedCrop() => _cache[_keySelectedCrop] ?? 'Paddy';
+
+  // ── UserModel Cache ──
+  Future<void> setUserModel(String jsonStr) => _write(_keyUserModel, jsonStr);
+  String? getUserModel() => _cache[_keyUserModel];
+  Future<void> clearUserModel() => _delete(_keyUserModel);
+
+  // ── Last Active Tab ──
+  Future<void> setLastTab(int index) => _write(_keyLastTab, index.toString());
+  int getLastTab() => int.tryParse(_cache[_keyLastTab] ?? '0') ?? 0;
+  Future<void> clearLastTab() => _delete(_keyLastTab);
+
+  // ── Generic Key-Value Caching ──
+  Future<void> setCachedGeneric(String key, String jsonStr) => _write('cache_gen_$key', jsonStr);
+  String? getCachedGeneric(String key) => _cache['cache_gen_$key'];
+
+  // ── Weather Cache ──
+  Future<void> saveWeatherCache(String jsonStr) => _write('agri_weather_cache_v2', jsonStr);
+  String? getWeatherCache() => _cache['agri_weather_cache_v2'];
+
+  Future<void> setString(String key, String value) => _write(key, value);
+  String? getString(String key) => _cache[key];
 
   Future<void> clearAll() async {
     _cache.clear();

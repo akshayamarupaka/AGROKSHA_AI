@@ -23,15 +23,7 @@ import 'package:flutter/material.dart';
 
 
 import '../models/models.dart';
-
-
-
-
-import '../data/mock_data.dart';
-
-
-
-
+import 'logger.dart';
 import '../data/translations.dart';
 
 
@@ -63,6 +55,67 @@ import '../services/ai_service.dart';
 
 
 class AppProvider extends ChangeNotifier {
+  StorageService get storage => _storage;
+
+  Future<bool> signInOrSignUpWithPhone(String phone) async {
+    try {
+      await SupabaseAuthService.sendOtpToPhone(phone);
+      return true;
+    } catch (e) {
+      debugPrint("Error sending phone OTP: $e");
+      return false;
+    }
+  }
+
+  Future<bool> verifyPhoneOtp({String? phoneNumber, String? token, String? phone, String? otp}) async {
+    try {
+      final p = phoneNumber ?? phone ?? '';
+      final t = token ?? otp ?? '';
+      final res = await SupabaseAuthService.verifyPhoneOtp(phoneNumber: p, token: t);
+      if (res.user != null) {
+        _shouldShowLanguagePrompt = true;
+        return true;
+      }
+      return false;
+    } catch (e) {
+      debugPrint("Error verifying phone OTP: $e");
+      return false;
+    }
+  }
+
+  Future<bool> signInWithEmail({required String email, required String password}) async {
+    try {
+      final res = await SupabaseAuthService.signInWithEmail(email: email, password: password);
+      if (res.user != null) {
+        _shouldShowLanguagePrompt = true;
+        return true;
+      }
+      return false;
+    } catch (e) {
+      debugPrint("Error sign in email: $e");
+      return false;
+    }
+  }
+
+  Future<bool> signUpWithEmail({required String name, required String email, required String password, String? phone}) async {
+    try {
+      final res = await SupabaseAuthService.signUpWithEmail(email: email, password: password, data: {'full_name': name, if (phone != null) 'phone': phone});
+      if (res.user != null) {
+        _shouldShowLanguagePrompt = true;
+        return true;
+      }
+      return false;
+    } catch (e) {
+      debugPrint("Error sign up email: $e");
+      return false;
+    }
+  }
+
+  Future<void> completeOnboarding() async {
+    await _storage.setHasAcceptedTerms(true);
+    notifyListeners();
+  }
+
 
 
 
@@ -103,7 +156,7 @@ class AppProvider extends ChangeNotifier {
 
 
 
-  // ══════════════════════════════════════════════════════════════════
+  // ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ 
 
 
 
@@ -113,7 +166,7 @@ class AppProvider extends ChangeNotifier {
 
 
 
-  // ══════════════════════════════════════════════════════════════════
+  // ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═  
 
 
 
@@ -122,44 +175,34 @@ class AppProvider extends ChangeNotifier {
   bool get farmerMode => _farmerMode;
 AppLanguage _language = AppLanguage.english;
 
+  bool _shouldShowLanguagePrompt = false;
+  bool get shouldShowLanguagePrompt => _shouldShowLanguagePrompt;
 
+  void triggerLanguagePrompt() {
+    _shouldShowLanguagePrompt = true;
+    notifyListeners();
+  }
 
-
-
-
-
-
+  void completeLanguagePrompt() {
+    _shouldShowLanguagePrompt = false;
+    notifyListeners();
+  }
 
   void setLanguage(AppLanguage lang) {
-
-
-
-
     _language = lang;
-
-
-
-
     _storage.setLanguage(lang.code);
-
-
-
-
     notifyListeners();
 
-
-
+    // Sync preferred language to cloud profile
+    final current = _currentUser;
+    if (current != null) {
+      final updated = current.copyWith(preferredLanguage: lang.code);
+      _currentUser = updated;
+      SupabaseService.instance.syncUserProfile(updated);
+    }
 
     // Refresh localized AI insight
-
-
-
-
     fetchAiDailyInsight();
-
-
-
-
   }
 
 
@@ -364,10 +407,46 @@ AppLanguage _language = AppLanguage.english;
 
   UserModel? _currentUser;
   UserModel? get currentUser => _currentUser;
+  set currentUser(UserModel? user) {
+    _currentUser = user;
+    notifyListeners();
+  }
   bool get isLoggedIn => _currentUser != null;
 
   String? _supabaseUid;
   String? get supabaseUid => _supabaseUid;
+
+  final Map<String, String> _localizedNamesCache = {};
+
+  String getLocalizedUserName() {
+    final name = _currentUser?.name ?? 'Agroksha Farmer';
+    if (_language == AppLanguage.english) return name;
+    
+    final cacheKey = 'trans_name_${_language.code}_$name';
+    final cached = _storage.getString(cacheKey);
+    if (cached != null && cached.isNotEmpty) return cached;
+    
+    _lazyTranslateName(name, _language);
+    return name;
+  }
+
+  void _lazyTranslateName(String name, AppLanguage lang) async {
+    final cacheKey = 'trans_name_${lang.code}_$name';
+    if (_localizedNamesCache.containsKey(cacheKey)) return;
+    _localizedNamesCache[cacheKey] = name;
+
+    try {
+      final langName = lang.displayName.split('(').first.trim();
+      final prompt = "Transliterate or translate the Indian person's name '$name' into $langName script. Return ONLY the translated/transliterated name, nothing else. No english script, no explanations.";
+      final res = await AIService.chat(userMessage: prompt, language: lang);
+      if (res.isNotEmpty && !res.contains('AI') && !res.contains('model')) {
+        await _storage.setString(cacheKey, res.trim());
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint("Lazy name translation failed: $e");
+    }
+  }
 
   AppLanguage get language => _language;
   bool get muteGreetings => _muteGreetings;
@@ -381,7 +460,7 @@ AppLanguage _language = AppLanguage.english;
       if (user != null) {
         _supabaseUid = user.id;
         // Fetch real profile from Supabase
-        final cloudUser = await SupabaseService.fetchUserProfile(user.id);
+        final cloudUser = await SupabaseService.instance.fetchUserProfile(user.id);
         if (cloudUser != null) {
           // If the name looks like a hex code or is empty, fallback to metadata name
           if (cloudUser.name.isEmpty || cloudUser.name.contains(RegExp(r'[0-9]{5,}'))) {
@@ -399,7 +478,7 @@ AppLanguage _language = AppLanguage.english;
             role: 'farmer',
           );
           // Sync new profile to DB
-          await SupabaseService.syncUserProfile(_currentUser!);
+          await SupabaseService.instance.syncUserProfile(_currentUser!);
         }
       } else {
         _supabaseUid = null;
@@ -416,7 +495,7 @@ AppLanguage _language = AppLanguage.english;
     try {
       final success = await SupabaseAuthService.signInWithGoogle();
       if (success) {
-        // user state is handled by listenToAuthChanges stream
+        _shouldShowLanguagePrompt = true;
         return true;
       }
       return false;
@@ -451,7 +530,7 @@ AppLanguage _language = AppLanguage.english;
   Future<void> updateProfile(UserModel user) async {
     try {
       _currentUser = user;
-      await SupabaseService.syncUserProfile(user);
+      await SupabaseService.instance.syncUserProfile(user);
       notifyListeners();
     } catch (e) {
       debugPrint("Error updating profile: $e");
@@ -636,7 +715,7 @@ AppLanguage _language = AppLanguage.english;
 
 
 
-  // ══════════════════════════════════════════════════════════════════
+  // ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ 
 
 
 
@@ -646,7 +725,7 @@ AppLanguage _language = AppLanguage.english;
 
 
 
-  // ══════════════════════════════════════════════════════════════════
+  // ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ 
 
 
 
@@ -681,172 +760,32 @@ AppLanguage _language = AppLanguage.english;
 
 
   Future<void> fetchWeather() async {
-
-
-
-
     _isWeatherLoading = true;
-
-
-
-
     _weatherError = null;
-
-
-
-
     notifyListeners();
-
-
-
-
-
-
-
-
 
     try {
-
-
-
-
-      final loc = _farmerLocation;
-
-
-
-
-      if (loc == null) {
-
-
-
-
-        // Use fallback mock data
-
-
-
-
-        await Future.delayed(const Duration(milliseconds: 800));
-
-
-
-
-        _weather = MockData.fallbackWeather;
-
-
-
-
-        _forecast = MockData.fallbackForecast;
-
-
-
-
-      } else {
-
-
-
-
-        // Real Open-Meteo API call
-
-
-
-
-        final result = await WeatherService.fetchWeather(
-
-
-
-
-          lat: loc.lat,
-
-
-
-
-          lon: loc.lon,
-
-
-
-
-          locationName: loc.displayShort,
-
-
-
-
-        );
-
-
-
-
-        _weather = result.current;
-
-
-
-
-        _forecast = result.forecast;
-
-
-
-
-      }
-
-
-
-
-    } catch (e) {
-
-
-
-
-      // Fallback to mock on error
-
-
-
-
-      _weather = MockData.fallbackWeather.copyWith(
-
-
-
-
-        locationName: _farmerLocation?.displayShort ?? 'Your Location',
-
-
-
-
+      final locRes = await WeatherService.resolveLocation(savedLocation: _farmerLocation);
+      final result = await WeatherService.fetchWeather(
+        lat: locRes.lat,
+        lon: locRes.lon,
+        locationName: locRes.locationName,
+        villageName: locRes.village,
+        gpsStatus: locRes.gpsStatus,
+        weatherAccuracy: locRes.weatherAccuracy,
+        storage: _storage,
       );
 
-
-
-
-      _forecast = MockData.fallbackForecast;
-
-
-
-
+      _weather = result.current;
+      _forecast = result.forecast;
+    } catch (e) {
+      AppLogger.error('AppProvider: fetchWeather error', error: e, tag: 'WEATHER');
       _weatherError = t(S.weatherError);
-
-
-
-
+    } finally {
+      _isWeatherLoading = false;
+      notifyListeners();
     }
-
-
-
-
-
-
-
-
-
-    _isWeatherLoading = false;
-
-
-
-
-    notifyListeners();
-
-
-
-
   }
-
 
 
 
@@ -897,69 +836,52 @@ AppLanguage _language = AppLanguage.english;
 
 
   Future<void> fetchCropRisks() async {
-
-
-
-
     _isCropRiskLoading = true;
-
-
-
-
     notifyListeners();
 
+    try {
+      final hum = _weather?.humidity ?? 65.0;
+      final temp = _weather?.temperature ?? 28.0;
+      final isHighHum = hum > 70;
+      final isHighTemp = temp > 30;
 
-
-
-    // TODO: Replace with real AgriSense backend API
-
-
-
-
-    await Future.delayed(const Duration(milliseconds: 600));
-
-
-
-
-    _cropRisks = MockData.locationCropRisks;
-
-
-
-
-    _isCropRiskLoading = false;
-
-
-
-
-    notifyListeners();
-
-
-
-
+      _cropRisks = [
+        CropRiskModel(
+          cropName: 'Rice',
+          cropEmoji: '🌾',
+          riskLevel: isHighHum ? RiskLevel.high : RiskLevel.medium,
+          riskPercentage: isHighHum ? 82 : 45,
+          description: isHighHum ? 'Blast & sheath blight risk high due to humidity' : 'Moderate fungal risk',
+        ),
+        CropRiskModel(
+          cropName: 'Cotton',
+          cropEmoji: '🌿',
+          riskLevel: isHighTemp ? RiskLevel.high : RiskLevel.medium,
+          riskPercentage: isHighTemp ? 75 : 50,
+          description: isHighTemp ? 'Sucking pest & bollworm pressure elevated' : 'Bollworm pressure moderate',
+        ),
+        const CropRiskModel(
+          cropName: 'Maize',
+          cropEmoji: '🌽',
+          riskLevel: RiskLevel.none,
+          riskPercentage: 14,
+          description: 'Favorable growing conditions',
+        ),
+        CropRiskModel(
+          cropName: 'Chilli',
+          cropEmoji: '🌶️',
+          riskLevel: isHighHum ? RiskLevel.high : RiskLevel.medium,
+          riskPercentage: isHighHum ? 78 : 52,
+          description: 'Thrips and die-back fungal risk',
+        ),
+      ];
+    } catch (e) {
+      AppLogger.error('fetchCropRisks error', error: e, tag: 'PROVIDER');
+    } finally {
+      _isCropRiskLoading = false;
+      notifyListeners();
+    }
   }
-
-
-
-
-
-
-
-
-
-  // ══════════════════════════════════════════════════════════════════
-
-
-
-
-  // SUGGESTIONS
-
-
-
-
-  // ══════════════════════════════════════════════════════════════════
-
-
-
 
   FarmerSuggestion? _todaySuggestion;
   FarmerSuggestion? get todaySuggestion => _todaySuggestion;
@@ -1008,7 +930,7 @@ AppLanguage _language = AppLanguage.english;
     }
     notifyListeners();
     // Persist to local storage (if needed) and Supabase
-    SupabaseService.syncUserProfile(_currentUser!);
+    SupabaseService.instance.syncUserProfile(_currentUser!);
   }
 
 
@@ -1086,17 +1008,6 @@ AppLanguage _language = AppLanguage.english;
 
 
 
-  void _loadSuggestion() {
-
-
-
-
-    _todaySuggestion = MockData.todaySuggestion();
-
-
-
-
-  }
 
 
 
@@ -1116,7 +1027,7 @@ AppLanguage _language = AppLanguage.english;
 
 
 
-  // ══════════════════════════════════════════════════════════════════
+  // ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═ ═  
 
 
 
@@ -1164,20 +1075,18 @@ AppLanguage _language = AppLanguage.english;
     final user = SupabaseAuthService.currentUser;
     if (user != null) {
       _supabaseUid = user.id;
-      SupabaseService.fetchUserProfile(user.id).then((cloudUser) {
-        if (cloudUser != null) {
-          _currentUser = cloudUser;
-          notifyListeners();
-        }
-      });
-      
-      _currentUser = UserModel(
-        id: user.uid,
-        name: user.displayName ?? 'Agroksha Farmer',
-        email: user.email ?? '',
-        profileImagePath: user.photoURL,
-        role: 'farmer',
-      );
+      final cloudUser = await SupabaseService.instance.fetchUserProfile(user.id);
+      if (cloudUser != null) {
+        _currentUser = cloudUser;
+      } else {
+        _currentUser = UserModel(
+          id: user.id,
+          name: user.userMetadata?['full_name'] ?? 'Agroksha Farmer',
+          email: user.email ?? '',
+          profileImagePath: user.userMetadata?['avatar_url'],
+          role: 'farmer',
+        );
+      }
     }
 
     // Restore location
@@ -1208,13 +1117,17 @@ AppLanguage _language = AppLanguage.english;
     _cropEntries.removeWhere((e) => e.id == id);
     notifyListeners();
   }
-  Future<void> fetchMarketData() async {
+  Future<void> fetchMarketData({bool forceRefresh = false}) async {
     _isMarketLoading = true;
     notifyListeners();
     try {
       final state = _farmerLocation?.state ?? 'Telangana';
       final district = _farmerLocation?.district ?? 'Hyderabad';
-      final result = await MarketService.fetchLiveMarketData(state: state, district: district);
+      final result = await MarketService.fetchLiveMarketData(
+        state: state,
+        district: district,
+        forceRefresh: forceRefresh,
+      );
       _allMarketItems = result.items;
       _isMarketReal = result.isReal;
       _marketSource = result.source;
@@ -1230,7 +1143,7 @@ AppLanguage _language = AppLanguage.english;
   final List<CropTrackerEntry> _cropEntries = [];
   List<CropTrackerEntry> get cropEntries => List.unmodifiable(_cropEntries);
 
-  void addCropEntry(CropTrackerEntry entry) {
+  Future<void> addCropEntry(CropTrackerEntry entry) async {
     _cropEntries.insert(0, entry);
     notifyListeners();
   }
@@ -1274,8 +1187,13 @@ AppLanguage _language = AppLanguage.english;
   List<CropRecommendation> _recommendations = [];
   List<CropRecommendation> get recommendations => _recommendations;
 
-  void _loadDailyTip() {
-    _dailyCareTip = MockData.todayCareTip();
+  _loadDailyTip() {
+    _dailyCareTip = const DailyCareTip(
+      emoji: '🌱',
+      title: 'Field Drainage & Ventilation',
+      message: 'Ensure proper water drainage channels are cleared around the plot to prevent root rot during unexpected rains.',
+      category: 'Field Care',
+    );
   }
 
   Future<void> fetchAiDailyInsight() async {
@@ -1328,55 +1246,58 @@ AppLanguage _language = AppLanguage.english;
 
 
   Future<void> analyzeRecommendations() async {
-
-
-
-
     if (_selectedSoil == null || _selectedSeason == null) return;
-
-
-
-
     _isRecommendationLoading = true;
-
-
-
-
     _recommendations = [];
-
-
-
-
     notifyListeners();
 
+    await Future.delayed(const Duration(milliseconds: 600));
 
+    final soil = _selectedSoil!;
+    final season = _selectedSeason!;
 
-
-    // TODO: Replace with ML backend API
-
-
-
-
-    await Future.delayed(const Duration(milliseconds: 1800));
-
-
-
-
-    _recommendations = MockData.getRecommendations(_selectedSoil!, _selectedSeason!);
-
-
-
+    if (soil == SoilType.black && season == Season.kharif) {
+      _recommendations = const [
+        CropRecommendation(
+          cropName: 'Cotton',
+          cropEmoji: '🌿',
+          riskLevel: RiskLevel.low,
+          riskPercentage: 15,
+          suitabilityNote: 'Excellent moisture retention in black soil suits Cotton in Kharif.',
+          benefits: ['High Yield Potential', 'Optimal Soil Moisture', 'Good Market Price'],
+        ),
+        CropRecommendation(
+          cropName: 'Soybean',
+          cropEmoji: '🫛',
+          riskLevel: RiskLevel.low,
+          riskPercentage: 20,
+          suitabilityNote: 'Fixes soil nitrogen naturally; highly compatible with black soil.',
+          benefits: ['Low Fertilizer Cost', 'Nitrogen Fixation', 'Short Duration'],
+        ),
+      ];
+    } else {
+      _recommendations = const [
+        CropRecommendation(
+          cropName: 'Rice (Paddy)',
+          cropEmoji: '🌾',
+          riskLevel: RiskLevel.low,
+          riskPercentage: 18,
+          suitabilityNote: 'Well-suited for season and regional irrigation availability.',
+          benefits: ['Stable MSP Price', 'High Demand', 'Proven Regional Track Record'],
+        ),
+        CropRecommendation(
+          cropName: 'Maize',
+          cropEmoji: '🌽',
+          riskLevel: RiskLevel.low,
+          riskPercentage: 22,
+          suitabilityNote: 'Lower water requirement with consistent market demand.',
+          benefits: ['Quick Cycle', 'Lower Risk', 'Poultry Feed Demand'],
+        ),
+      ];
+    }
 
     _isRecommendationLoading = false;
-
-
-
-
     notifyListeners();
-
-
-
-
   }
 
 
@@ -1435,33 +1356,16 @@ AppLanguage _language = AppLanguage.english;
   // ══════════════════════════════════════════════════════════════════
 
 
-}
-
-/// Extension to add copyWith to WeatherModel
-extension WeatherModelCopyWith on WeatherModel {
-  WeatherModel copyWith({
-    double? temperature,
-    double? apparentTemperature,
-    double? humidity,
-    double? rainChance,
-    double? windSpeed,
-    String? condition,
-    String? conditionIcon,
-    String? locationName,
-    String? sunrise,
-    String? sunset,
-  }) {
-    return WeatherModel(
-      temperature: temperature ?? this.temperature,
-      apparentTemperature: apparentTemperature ?? this.apparentTemperature,
-      humidity: humidity ?? this.humidity,
-      rainChance: rainChance ?? this.rainChance,
-      windSpeed: windSpeed ?? this.windSpeed,
-      condition: condition ?? this.condition,
-      conditionIcon: conditionIcon ?? this.conditionIcon,
-      locationName: locationName ?? this.locationName,
-      sunrise: sunrise ?? this.sunrise,
-      sunset: sunset ?? this.sunset,
+  void _loadSuggestion() {
+    final crop = _selectedCrop.isNotEmpty ? _selectedCrop : 'Rice';
+    _todaySuggestion = FarmerSuggestion(
+      type: SuggestionType.irrigation,
+      titleEn: 'Optimal irrigation schedule for ' + crop,
+      titleTe: crop + ' పంటకు తగిన నీటి యాజమాన్యం సూచన',
+      titleHi: crop + ' की फसल के लिए अनुकूल सिंचाई सलाह',
+      descriptionEn: 'Based on current soil moisture and weather, light irrigation during early morning is recommended.',
+      descriptionTe: 'ప్రస్తుత వాతావరణం మరియు నేల తేమ దృష్ట్యా, ఉదయాన్నే తేలికపాటి తడి అందించడం శ్రేయస్కరం.',
+      descriptionHi: 'वर्तमान मौसम और मिट्टी की नमी को ध्यान में रखते हुए, सुबह के समय हल्की सिंचाई की सलाह दी जाती है।',
     );
   }
 }

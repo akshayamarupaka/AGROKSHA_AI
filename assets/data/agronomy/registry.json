@@ -1,0 +1,54 @@
+{
+  "version": "1.0.0",
+  "lastUpdated": "2026-09-01T00:00:00Z",
+  "conditions": [
+    {
+      "conditionId": "rice_bacterial_leaf_blight",
+      "cropId": "rice",
+      "commonName": "Bacterial Leaf Blight",
+      "scientificName": "Xanthomonas oryzae pv. oryzae",
+      "category": "disease",
+      "symptoms": [
+        "Water-soaked lesions on leaf margins near tips",
+        "Lesions enlarge and turn yellowish-white with wavy margins",
+        "Bacterial ooze droplets visible in early morning dew"
+      ],
+      "affectedOrgans": ["leaves", "leaf sheaths"],
+      "visualCharacteristics": "Elongated straw-colored to whitish drying along leaf borders with distinct wavy margins.",
+      "differentialConditions": ["rice_sheath_blight", "rice_leaf_folder"],
+      "epidemiology": "Bacterial pathogen entering through hydathodes or wounds.",
+      "favorableEnvironmentalConditions": "High relative humidity (>70%) and temperatures between 25-34°C.",
+      "sourceReferences": [
+        "ICAR - National Rice Research Institute (NRRI) Disease Identification Handbook",
+        "TNAU Agritech Portal: Crop Protection Rice Diseases"
+      ],
+      "verificationStatus": "verified",
+      "version": "1.0.0",
+      "effectiveFrom": "2026-01-01"
+    },
+    {
+      "conditionId": "rice_leaf_folder",
+      "cropId": "rice",
+      "commonName": "Leaf Folder",
+      "scientificName": "Cnaphalocrocis medinalis",
+      "category": "pest",
+      "symptoms": [
+        "Leaves folded longitudinally and stitched with silk threads",
+        "Scraped green chlorophyll tissue inside folded leaf",
+        "White longitudinal translucent papery streaks on leaf blade"
+      ],
+      "affectedOrgans": ["leaves"],
+      "visualCharacteristics": "Longitudinally folded leaf margins containing transparent scraped streaks and larval frass.",
+      "differentialConditions": ["rice_bacterial_leaf_blight"],
+      "epidemiology": "Lepidopteran pest larvae feed inside rolled leaves.",
+      "favorableEnvironmentalConditions": "High humidity, shaded canopy, cloudy weather.",
+      "sourceReferences": [
+        "ICAR - Directorate of Rice Research (DRR) Pest Management Manual",
+        "ICAR - NBAIR Extension Folder 14: Biological Control of Rice Pests"
+      ],
+      "verificationStatus": "verified",
+      "version": "1.0.0",
+      "effectiveFrom": "2026-01-01"
+    }
+  ]
+}

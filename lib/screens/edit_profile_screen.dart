@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../services/voice_service.dart';
 import '../utils/app_provider.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
@@ -74,18 +75,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _villageCtrl.text = user.village ?? '';
     
     _acresCtrl.text = user.farmSize?.replaceAll(' acres', '') ?? '';
-    _primaryCropCtrl.text = provider.selectedCrop;
+    _primaryCropCtrl.text = user.primaryCrop ?? provider.selectedCrop;
     _experienceCtrl.text = user.experienceYears?.toString() ?? '';
     
-    if (user.gender != null) _gender = user.gender;
-    if (user.soilType != null) _soilType = user.soilType;
-    if (user.irrigationType != null) _irrigationType = user.irrigationType;
-    if (user.cropStage != null) _cropStage = user.cropStage;
+    if (user.gender != null) {
+      _gender = ['Male', 'Female', 'Other'].firstWhere(
+        (e) => e.toLowerCase() == user.gender!.toLowerCase(),
+        orElse: () => 'Male',
+      );
+    }
+    if (user.soilType != null) {
+      _soilType = ['Red', 'Black', 'Sandy', 'Clay', 'Loamy', 'Unknown'].firstWhere(
+        (e) => e.toLowerCase() == user.soilType!.toLowerCase(),
+        orElse: () => 'Red',
+      );
+    }
+    if (user.irrigationType != null) {
+      _irrigationType = ['Borewell', 'Canal', 'Drip', 'Rainfed'].firstWhere(
+        (e) => e.toLowerCase() == user.irrigationType!.toLowerCase(),
+        orElse: () => 'Borewell',
+      );
+    }
+    if (user.cropStage != null) {
+      _cropStage = ['Seedling', 'Vegetative', 'Flowering', 'Harvesting'].firstWhere(
+        (e) => e.toLowerCase() == user.cropStage!.toLowerCase(),
+        orElse: () => 'Seedling',
+      );
+    }
     
     _cropHistoryList = List.from(user.cropHistoryList);
     
     if (user.profileImagePath != null && user.profileImagePath!.isNotEmpty) {
-      _profileImage = File(user.profileImagePath!);
+      if (!user.profileImagePath!.startsWith('http') && File(user.profileImagePath!).existsSync()) {
+        _profileImage = File(user.profileImagePath!);
+      }
     }
   }
 
@@ -122,26 +145,52 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   void _listenToVoice() async {
-    if (!_isListening) {
-      bool available = await _speech.initialize();
-      if (available) {
-        setState(() => _isListening = true);
-        _speech.listen(onResult: (val) {
-            final words = val.recognizedWords.toLowerCase();
-            if (words.contains('paddy')) _primaryCropCtrl.text = 'Paddy';
-            if (words.contains('cotton')) _primaryCropCtrl.text = 'Cotton';
-            if (words.contains('name is')) {
-               final idx = words.indexOf('name is');
-               _nameCtrl.text = val.recognizedWords.substring(idx + 8).split(' ').first;
-            }
-            if (val.hasConfidenceRating && val.confidence > 0) {
-               setState(() => _isListening = false);
-            }
-        });
-      }
-    } else {
+    final provider = context.read<AppProvider>();
+    final voice = VoiceService();
+
+    if (_isListening) {
+      await voice.stopListening();
       setState(() => _isListening = false);
-      _speech.stop();
+    } else {
+      setState(() => _isListening = true);
+      voice.startListening(
+        onResult: (words) {
+          if (!mounted) return;
+          final lower = words.toLowerCase();
+          
+          // Smart crop matching across languages
+          if (lower.contains('paddy') || lower.contains('rice') || lower.contains('వరి') || lower.contains('చావల్')) {
+            _primaryCropCtrl.text = 'Paddy';
+          } else if (lower.contains('cotton') || lower.contains('పత్తి') || lower.contains('కపాస్')) {
+            _primaryCropCtrl.text = 'Cotton';
+          } else if (lower.contains('chilli') || lower.contains('chili') || lower.contains('మిర్చి') || lower.contains('మిరప')) {
+            _primaryCropCtrl.text = 'Chilli';
+          } else if (lower.contains('sugarcane') || lower.contains('చెరకు')) {
+            _primaryCropCtrl.text = 'Sugarcane';
+          } else if (lower.contains('maize') || lower.contains('corn') || lower.contains('మొక్కజొన్న')) {
+            _primaryCropCtrl.text = 'Maize';
+          }
+
+          // Number extraction for acres
+          final numMatch = RegExp(r'(\d+)\s*(acres|acre|ఎకరాలు|ఎకరం)?').firstMatch(lower);
+          if (numMatch != null) {
+            _acresCtrl.text = numMatch.group(1)!;
+          }
+
+          // Name extraction
+          if (lower.contains('name is') || lower.contains('పేరు')) {
+            final parts = words.split(' ');
+            if (parts.length > 1) {
+              _nameCtrl.text = parts.last;
+            }
+          }
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('🎤 Voice recognized: "$words"'), duration: const Duration(seconds: 1)),
+          );
+        },
+        language: provider.language,
+      );
     }
   }
 
@@ -156,11 +205,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   void _saveProfile() {
+    final imagePath = _profileImage != null ? _profileImage!.path : _avatars[_selectedAvatarIndex];
     context.read<AppProvider>().updateProfileDetails(
       name: _nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : null,
       crop: _primaryCropCtrl.text.trim().isNotEmpty ? _primaryCropCtrl.text.trim() : null,
       farmSize: _acresCtrl.text.trim().isNotEmpty ? '${_acresCtrl.text.trim()} acres' : null,
-      imagePath: _profileImage?.path,
+      imagePath: imagePath,
       gender: _gender,
       dob: _dobCtrl.text,
       aadhaar: _aadhaarCtrl.text,
@@ -174,8 +224,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       experienceYears: int.tryParse(_experienceCtrl.text),
       cropHistoryList: _cropHistoryList,
     );
+    // Capture messenger before pop to avoid use-after-dispose crash
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile saved securely.'), backgroundColor: Colors.green));
+    messenger.showSnackBar(const SnackBar(content: Text('Profile saved securely.'), backgroundColor: Colors.green));
   }
 
   @override
@@ -218,7 +270,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             _buildCard([
               _buildField(_acresCtrl, 'Total Land Size (Acres)', Icons.landscape, type: TextInputType.number),
               _buildField(_primaryCropCtrl, 'Primary Crop', Icons.grass),
-              _buildDropdown('Soil Type', Icons.layers, ['Red', 'Black', 'Sandy', 'Clay'], _soilType, (v) => setState(() => _soilType = v)),
+              _buildDropdown('Soil Type', Icons.layers, ['Red', 'Black', 'Sandy', 'Clay', 'Loamy', 'Unknown'], _soilType, (v) => setState(() => _soilType = v)),
               _buildDropdown('Irrigation', Icons.water_drop, ['Borewell', 'Canal', 'Drip', 'Rainfed'], _irrigationType, (v) => setState(() => _irrigationType = v)),
               _buildDropdown('Crop Stage', Icons.eco, ['Seedling', 'Vegetative', 'Flowering', 'Harvesting'], _cropStage, (v) => setState(() => _cropStage = v)),
               _buildField(_experienceCtrl, 'Farming Experience (Years)', Icons.work_history, type: TextInputType.number),
@@ -260,7 +312,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               const SizedBox(width: 16),
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  value: entry.season ?? 'Kharif',
+                  value: ['Kharif', 'Rabi', 'Summer'].firstWhere(
+                    (e) => e.toLowerCase() == (entry.season ?? '').toLowerCase(),
+                    orElse: () => 'Kharif',
+                  ),
                   items: ['Kharif', 'Rabi', 'Summer'].map((e) => DropdownMenuItem(value: e, child: Text(e, style: const TextStyle(fontSize: 13)))).toList(),
                   onChanged: (val) => setState(() => _cropHistoryList[i] = CropHistory(year: entry.year, cropName: entry.cropName, season: val, secondaryCrop: entry.secondaryCrop, yieldStr: entry.yieldStr)),
                   decoration: const InputDecoration(labelText: 'Season', isDense: true),
@@ -325,6 +380,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   // Helper UI methods unchanged below this line
   Widget _buildAvatarSection() {
+    final provider = context.watch<AppProvider>();
     return Center(
       child: Column(
         children: [
@@ -334,9 +390,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 width: 100, height: 100,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle, color: Colors.white, border: Border.all(color: const Color(0xFF1B5E20), width: 3),
-                  image: _profileImage != null ? DecorationImage(image: FileImage(_profileImage!), fit: BoxFit.cover) : null,
+                  image: _profileImage != null
+                      ? DecorationImage(image: FileImage(_profileImage!), fit: BoxFit.cover)
+                      : (provider.currentUser?.profileImagePath != null &&
+                              provider.currentUser!.profileImagePath!.startsWith('http'))
+                          ? DecorationImage(image: NetworkImage(provider.currentUser!.profileImagePath!), fit: BoxFit.cover)
+                          : null,
                 ),
-                child: _profileImage == null ? Center(child: Text(_avatars[_selectedAvatarIndex], style: const TextStyle(fontSize: 40))) : null,
+                child: (_profileImage == null &&
+                        !(provider.currentUser?.profileImagePath != null &&
+                            provider.currentUser!.profileImagePath!.startsWith('http')))
+                    ? Center(child: Text(_avatars[_selectedAvatarIndex], style: const TextStyle(fontSize: 40)))
+                    : null,
               ),
               Positioned(
                 bottom: 0, right: 0,
@@ -348,7 +413,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          if (_profileImage == null)
+          if (_profileImage == null &&
+              !(provider.currentUser?.profileImagePath != null &&
+                  provider.currentUser!.profileImagePath!.startsWith('http')))
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(_avatars.length, (i) {
@@ -408,10 +475,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildDropdown(String label, IconData icon, List<String> items, String? value, ValueChanged<String?> onChanged) {
+    String? matchedValue;
+    if (value != null) {
+      for (var item in items) {
+        if (item.toLowerCase() == value.toLowerCase()) {
+          matchedValue = item;
+          break;
+        }
+      }
+    }
+    matchedValue ??= items.isNotEmpty ? items.first : null;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: DropdownButtonFormField<String>(
-        value: value, items: items.map((e) => DropdownMenuItem(value: e, child: Text(e, style: const TextStyle(fontSize: 14)))).toList(), onChanged: onChanged,
+        value: matchedValue,
+        items: items.map((e) => DropdownMenuItem(value: e, child: Text(e, style: const TextStyle(fontSize: 14)))).toList(),
+        onChanged: onChanged,
         decoration: InputDecoration(
           labelText: label, labelStyle: const TextStyle(fontSize: 13, color: Colors.grey),
           prefixIcon: Icon(icon, color: const Color(0xFF1B5E20), size: 20),

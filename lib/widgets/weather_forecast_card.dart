@@ -1,7 +1,7 @@
-/// ─────────────────────────────────────────────────────────────────────────────€
+/// ─────────────────────────────────────────────────────────────────────────────
 /// AGROKSHA AI — Weather Forecast Card Widget
-/// Premium weather display with current conditions + 7-day forecast carousel
-/// ─────────────────────────────────────────────────────────────────────────────€
+/// Hyperlocal GPS weather display + Smart Farmer Advisories + 7-day forecast
+/// ─────────────────────────────────────────────────────────────────────────────
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
@@ -9,21 +9,32 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_provider.dart';
 import '../services/voice_service.dart';
+import '../screens/day_weather_detail_screen.dart';
+
 class WeatherForecastCard extends StatelessWidget {
   final WeatherModel weather;
   final List<WeatherDay> forecast;
   final VoidCallback onRefresh;
+
   const WeatherForecastCard({
     super.key,
     required this.weather,
     required this.forecast,
     required this.onRefresh,
   });
+
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<AppProvider>();
+    final farmerCrop = provider.currentUser?.primaryCrop ?? 'Crop';
+    final advisories = _generateSmartAdvisories(weather, farmerCrop);
+    final diffMins = DateTime.now().difference(weather.lastUpdated).inMinutes;
+
     return Container(
       decoration: BoxDecoration(
-        gradient: AppColors.skyGradient,
+        gradient: weather.isOffline
+            ? const LinearGradient(colors: [Color(0xFF37474F), Color(0xFF263238)])
+            : AppColors.skyGradient,
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
@@ -37,30 +48,71 @@ class WeatherForecastCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Header: location + refresh ──
+          // ── GPS Indicator & Offline Banner ──
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      weather.isGpsActive ? Icons.my_location_rounded : Icons.location_on_rounded,
+                      color: weather.isGpsActive ? const Color(0xFF00E676) : Colors.white70,
+                      size: 14,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      weather.isGpsActive ? 'Using Current GPS Location' : 'Saved Location',
+                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Text(
+                weather.isOffline ? '📡 Offline • $diffMins mins ago' : 'Updated ${diffMins == 0 ? 'just now' : '$diffMins m ago'}',
+                style: TextStyle(
+                  color: weather.isOffline ? const Color(0xFFFFB74D) : Colors.white60,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // ── Header: location + controls ──
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.location_on_rounded, color: Colors.white70, size: 18),
-                  const SizedBox(width: 6),
-                  Text(
-                    weather.locationName,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_on_rounded, color: Colors.white, size: 20),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '📍 ${weather.locationName}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               Row(
                 children: [
                   IconButton(
                     icon: const Icon(Icons.volume_up_rounded, color: Colors.white),
                     onPressed: () {
-                      final provider = context.read<AppProvider>();
                       final voice = VoiceService();
                       final msg = voice.buildWeatherGreeting(weather, provider.language);
                       voice.speak(msg, language: provider.language, speed: provider.voiceSpeed);
@@ -71,7 +123,9 @@ class WeatherForecastCard extends StatelessWidget {
                   const SizedBox(width: 12),
                   IconButton(
                     icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-                    onPressed: onRefresh,
+                    onPressed: () {
+                      provider.fetchWeather();
+                    },
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                   ),
@@ -79,7 +133,7 @@ class WeatherForecastCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           // ── Main temperature + condition ──
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -95,10 +149,10 @@ class WeatherForecastCard extends StatelessWidget {
                   RichText(
                     text: TextSpan(children: [
                       TextSpan(
-                        text: '${weather.temperature.toStringAsFixed(1)}',
+                        text: weather.temperature.toStringAsFixed(1),
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 48,
+                          fontSize: 44,
                           fontWeight: FontWeight.w800,
                           height: 1,
                         ),
@@ -107,7 +161,7 @@ class WeatherForecastCard extends StatelessWidget {
                         text: '°C',
                         style: TextStyle(
                           color: Colors.white70,
-                          fontSize: 22,
+                          fontSize: 20,
                           fontWeight: FontWeight.w400,
                         ),
                       ),
@@ -133,78 +187,55 @@ class WeatherForecastCard extends StatelessWidget {
                 ],
               ),
               const Spacer(),
-              // Stats column
+              // Stats column with UV Index
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   _StatRow(emoji: '💧', value: '${weather.humidity.toInt()}%', label: 'Humidity'),
-                  const SizedBox(height: 12),
-                  _StatRow(emoji: '🌧️', value: '${weather.rainChance.toInt()}%', label: 'Rain'),
-                  const SizedBox(height: 12),
-                  _StatRow(emoji: '🌬️', value: '${weather.windSpeed.toInt()} km/h', label: 'Wind'),
-                  const SizedBox(height: 12),
-                  _StatRow(emoji: '🌅', value: weather.sunrise, label: 'Sunrise'),
-                  const SizedBox(height: 12),
-                  _StatRow(emoji: '🌇', value: weather.sunset, label: 'Sunset'),
+                  const SizedBox(height: 8),
+                  // 🌧️ SPECIAL HIGHLIGHTED RAIN PROBABILITY BOX
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [const Color(0xFF00B0FF).withValues(alpha: 0.35), const Color(0xFF2979FF).withValues(alpha: 0.35)],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFF40C4FF), width: 1.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF00E5FF).withValues(alpha: 0.25),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                    child: _StatRow(
+                      emoji: '🌧️',
+                      value: '${weather.rainChance.toInt()}%',
+                      label: 'RAIN PROB',
+                      isSpecialRain: true,
+                    ),
+                  ).animate(onPlay: (controller) => controller.repeat(reverse: true))
+                   .shimmer(duration: 2000.ms, color: Colors.cyanAccent.withValues(alpha: 0.3)),
+                  const SizedBox(height: 8),
+                  _StatRow(emoji: '🌬️', value: '${weather.windSpeed.toInt()} km/h', label: 'Wind Speed'),
+                  const SizedBox(height: 8),
+                  _StatRow(emoji: '☀️', value: weather.uvIndex.toStringAsFixed(1), label: 'UV Index'),
                 ],
               ),
             ],
           ),
-          // ── 🌧️ WILL IT RAIN? Banner ──────────────────────────────────────────
-          Builder(builder: (ctx) {
-            // Find first rainy day in forecast
-            String? rainMsg;
-            Color rainColor = const Color(0xFF1565C0);
-            String rainIcon = '☀️';
-            final todayRain = weather.rainChance;
-            if (todayRain >= 60) {
-              rainMsg = 'Heavy rain expected TODAY — avoid spraying & outdoor work';
-              rainColor = const Color(0xFF0D47A1);
-              rainIcon = '⛈️ ';
-            } else if (todayRain >= 40) {
-              rainMsg = 'Rain likely TODAY (${todayRain.toInt()}%) — plan field work for morning';
-              rainColor = const Color(0xFF1565C0);
-              rainIcon = '🌧️ ';
-            } else if (todayRain >= 20) {
-              rainMsg = 'Light rain chance today (${todayRain.toInt()}%) — safe to spray';
-              rainColor = const Color(0xFF1976D2);
-              rainIcon = '🌦️ ';
-            } else {
-              // Check forecast for next rainy day
-              for (int i = 0; i < forecast.length; i++) {
-                final day = forecast[i];
-                if (day.emoji.contains('🌧️') || day.emoji.contains('⛈️') || day.emoji.contains('🌦️')) {
-                  rainMsg = 'Rain expected on ${day.dayLabel} — safe to spray until then';
-                  rainColor = const Color(0xFF1565C0);
-                  rainIcon = '🌧️ ';
-                  break;
-                }
-              }
-              rainMsg ??= '☀️  No rain this week — ensure irrigation for crops';
-              rainIcon = '☀️ ';
-              rainColor = const Color(0xFFE65100);
-            }
-            return Container(
-              margin: const EdgeInsets.only(top: 14, bottom: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-              ),
-              child: Row(children: [
-                Text(rainIcon, style: const TextStyle(fontSize: 22)),
-                const SizedBox(width: 10),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('WILL IT RAIN?', style: TextStyle(color: Colors.white70, fontSize: 9,
-                      fontWeight: FontWeight.w800, letterSpacing: 1.0)),
-                  const SizedBox(height: 2),
-                  Text(rainMsg, style: const TextStyle(color: Colors.white, fontSize: 12,
-                      fontWeight: FontWeight.w700, height: 1.3)),
-                ])),
-              ]),
-            );
-          }),
+          const SizedBox(height: 16),
+          // ── SMART FARMER ADVISORIES ──
+          const Text(
+            '🌾 SMART FARMER ADVISORIES',
+            style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.0),
+          ),
+          const SizedBox(height: 8),
+          Column(
+            children: advisories.map((adv) => _buildAdvisoryTile(adv)).toList(),
+          ),
           // ── 7-day Forecast carousel ──
           if (forecast.isNotEmpty) ...[
             const Padding(
@@ -227,7 +258,12 @@ class WeatherForecastCard extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 itemCount: forecast.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 10),
-                itemBuilder: (context, index) => ForecastDayTile(day: forecast[index], forecastIndex: index),
+                itemBuilder: (context, index) => ForecastDayTile(
+                  day: forecast[index],
+                  forecastIndex: index,
+                  weather: weather,
+                  forecast: forecast,
+                ),
               ),
             ),
           ],
@@ -238,38 +274,153 @@ class WeatherForecastCard extends StatelessWidget {
         .fadeIn(delay: 200.ms, duration: 500.ms)
         .slideY(begin: 0.2, end: 0, curve: Curves.easeOutCubic);
   }
+
+  List<FarmerAdvisory> _generateSmartAdvisories(WeatherModel w, String crop) {
+    final list = <FarmerAdvisory>[];
+
+    // Spraying advice
+    if (w.windSpeed < 15 && w.rainChance < 20) {
+      list.add(FarmerAdvisory(
+        title: '🟢 Safe to Spray',
+        subtitle: 'Optimal calm wind (<15km/h) & low rain chance. Ideal for pesticide application on $crop.',
+        status: 'safe',
+        icon: '🌱',
+      ));
+    } else {
+      list.add(FarmerAdvisory(
+        title: '🔴 Delay Spraying',
+        subtitle: 'High wind (${w.windSpeed.toInt()}km/h) or rain chance (${w.rainChance.toInt()}%). Chemical drift or wash-off risk high.',
+        status: 'danger',
+        icon: '⚠️',
+      ));
+    }
+
+    // Disease risk advice
+    if (w.humidity >= 80 && w.temperature >= 20 && w.temperature <= 32) {
+      list.add(FarmerAdvisory(
+        title: '⚠️ High Disease Risk',
+        subtitle: 'High humidity (${w.humidity.toInt()}%) + warm temperatures favor fungal spores (e.g. Rice Blast / Powdery Mildew). Monitor fields closely.',
+        status: 'warning',
+        icon: '🦠',
+      ));
+    }
+
+    // Irrigation advice
+    if (w.temperature >= 32 && w.humidity < 45 && w.rainChance < 20) {
+      list.add(FarmerAdvisory(
+        title: '💧 Irrigation Recommended',
+        subtitle: 'High evapotranspiration due to high temperature (${w.temperature.toInt()}°C) and dry air. Provide adequate watering to $crop.',
+        status: 'info',
+        icon: '💦',
+      ));
+    }
+
+    // Extreme weather warnings
+    if (w.temperature >= 38) {
+      list.add(const FarmerAdvisory(
+        title: '☀️ Heat Stress Warning',
+        subtitle: 'Extreme temperatures (>38°C). Maintain soil moisture and avoid afternoon field work.',
+        status: 'danger',
+        icon: '🔥',
+      ));
+    }
+
+    if (w.windSpeed >= 25) {
+      list.add(const FarmerAdvisory(
+        title: '💨 Strong Wind Warning',
+        subtitle: 'Wind gusts over 25 km/h. Provide support stakes for tall crops or fruit trees.',
+        status: 'warning',
+        icon: '🍃',
+      ));
+    }
+
+    return list;
+  }
+
+  Widget _buildAdvisoryTile(FarmerAdvisory adv) {
+    Color bg;
+    Color border;
+    if (adv.status == 'safe') {
+      bg = Colors.green.shade900.withValues(alpha: 0.4);
+      border = Colors.green.shade400;
+    } else if (adv.status == 'danger') {
+      bg = Colors.red.shade900.withValues(alpha: 0.4);
+      border = Colors.red.shade400;
+    } else if (adv.status == 'warning') {
+      bg = Colors.orange.shade900.withValues(alpha: 0.4);
+      border = Colors.orange.shade400;
+    } else {
+      bg = Colors.blue.shade900.withValues(alpha: 0.4);
+      border = Colors.blue.shade400;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(adv.icon, style: const TextStyle(fontSize: 20)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(adv.title, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 2),
+                Text(adv.subtitle, style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 11, height: 1.3)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
-/// Right-aligned stat row
+
 class _StatRow extends StatelessWidget {
   final String emoji;
   final String value;
   final String label;
+  final bool isSpecialRain;
+
   const _StatRow({
     required this.emoji,
     required this.value,
     required this.label,
+    this.isSpecialRain = false,
   });
+
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(emoji, style: const TextStyle(fontSize: 16)),
+        Text(emoji, style: TextStyle(fontSize: isSpecialRain ? 20 : 16)),
         const SizedBox(width: 6),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               value,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+              style: TextStyle(
+                color: isSpecialRain ? const Color(0xFFE0F7FA) : Colors.white,
+                fontSize: isSpecialRain ? 15 : 13,
+                fontWeight: FontWeight.w900,
               ),
             ),
             Text(
               label,
-              style: const TextStyle(color: Colors.white60, fontSize: 10),
+              style: TextStyle(
+                color: isSpecialRain ? const Color(0xFF80DEEA) : Colors.white60,
+                fontSize: isSpecialRain ? 10 : 10,
+                fontWeight: isSpecialRain ? FontWeight.w800 : FontWeight.normal,
+              ),
             ),
           ],
         ),
@@ -277,42 +428,72 @@ class _StatRow extends StatelessWidget {
     );
   }
 }
-/// Single day tile for the forecast carousel
+
 class ForecastDayTile extends StatelessWidget {
   final WeatherDay day;
   final int forecastIndex;
-  const ForecastDayTile({super.key, required this.day, this.forecastIndex = -1});
+  final WeatherModel? weather;
+  final List<WeatherDay>? forecast;
+
+  const ForecastDayTile({
+    super.key,
+    required this.day,
+    this.forecastIndex = -1,
+    this.weather,
+    this.forecast,
+  });
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            forecastIndex == 0 ? 'Today' : (forecastIndex == 1 ? 'Tomorrow' : day.dayLabel),
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
-            ),
+        onTap: () {
+          if (weather != null && forecast != null && forecast!.isNotEmpty) {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => DayWeatherDetailScreen(
+                  weather: weather!,
+                  forecast: forecast!,
+                  initialIndex: forecastIndex >= 0 ? forecastIndex : 0,
+                ),
+              ),
+            );
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
           ),
-          const SizedBox(height: 6),
-          Text(day.emoji, style: const TextStyle(fontSize: 22)),
-          const SizedBox(height: 6),
-          Text(
-            '${day.maxTemp.toInt()}°/${day.minTemp.toInt()}°',
-            style: const TextStyle(
-              color: Colors.white70,
-              fontWeight: FontWeight.w600,
-              fontSize: 11,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                forecastIndex == 0 ? 'Today' : (forecastIndex == 1 ? 'Tomorrow' : day.dayLabel),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(day.emoji, style: const TextStyle(fontSize: 22)),
+              const SizedBox(height: 6),
+              Text(
+                '${day.maxTemp.toInt()}°/${day.minTemp.toInt()}°',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 11,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

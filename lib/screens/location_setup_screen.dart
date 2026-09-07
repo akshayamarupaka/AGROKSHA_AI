@@ -60,6 +60,7 @@ import 'home_screen.dart';
 
 
 import 'login_screen.dart';
+import 'farm_details_screen.dart';
 
 
 
@@ -116,498 +117,322 @@ class LocationSetupScreen extends StatefulWidget {
 
 
 class _LocationSetupScreenState extends State<LocationSetupScreen> {
-
-
-
   String? _selectedState;
-
-
-
   DistrictInfo? _selectedDistrict;
-
-
-
   String? _selectedMandal;
-
-
-
   final TextEditingController _villageController = TextEditingController();
-
-
-
   bool _isSaving = false;
-
-
-
   bool _isDetecting = false;
 
-
-
-
-
-
+  List<DistrictInfo> _currentDistricts = [];
+  List<String> _currentMandals = [];
 
   @override
-
-
-
   void initState() {
-
-
-
     super.initState();
-
-
-
-    if (widget.isFirstLaunch) {
-
-
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-
-
-
-        final provider = context.read<AppProvider>();
-
-
-
-        _autoDetectLocation();
-
-
-
-      });
-
-
-
-    }
-
-
-
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final provider = context.read<AppProvider>();
+      final loc = provider.farmerLocation;
+      if (loc != null) {
+        setState(() {
+          _selectedState = loc.state;
+          _currentDistricts = List.from(LocationData.getDistricts(loc.state));
+          _selectedDistrict = _currentDistricts.where((d) => d.name == loc.district).firstOrNull;
+          if (_selectedDistrict == null) {
+            _selectedDistrict = DistrictInfo(
+              name: loc.district,
+              lat: loc.lat,
+              lon: loc.lon,
+              mandals: [loc.mandal],
+            );
+            _currentDistricts.add(_selectedDistrict!);
+          }
+          _currentMandals = List.from(_selectedDistrict!.mandals);
+          _selectedMandal = loc.mandal;
+          if (loc.village != null) {
+            _villageController.text = loc.village!;
+          }
+        });
+      }
+      _checkPermissionAndAutoDetect();
+    });
   }
 
+  void _onStateChanged(String? state) {
+    setState(() {
+      _selectedState = state;
+      _selectedDistrict = null;
+      _selectedMandal = null;
+      _currentDistricts = state != null ? List.from(LocationData.getDistricts(state)) : [];
+      _currentMandals = [];
+    });
+  }
 
+  void _onDistrictChanged(DistrictInfo? district) {
+    setState(() {
+      _selectedDistrict = district;
+      _selectedMandal = null;
+      _currentMandals = district != null ? List.from(district.mandals) : [];
+    });
+  }
 
-
-
-
+  Future<void> _checkPermissionAndAutoDetect() async {
+    if (widget.isFirstLaunch) {
+      _autoDetectLocation();
+    } else {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.always || permission == LocationPermission.whileInUse) {
+        _autoDetectLocation();
+      }
+    }
+  }
 
   Future<void> _autoDetectLocation() async {
-
-
-
     setState(() => _isDetecting = true);
-
-
-
     try {
-
-
-
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-
-
-
       if (!serviceEnabled) throw 'Location services are disabled. Enable in Settings.';
 
-
-
-
-
-
-
+      if (!mounted) return;
       LocationPermission permission = await Geolocator.checkPermission();
-
-
-
       if (permission == LocationPermission.denied) {
-
-
-
+        if (!mounted) return;
         final shouldRequest = await LocationPermissionDialog.show(context);
         if (!shouldRequest) {
           setState(() => _isDetecting = false);
           return;
         }
         permission = await Geolocator.requestPermission();
-
-
-
         if (permission == LocationPermission.denied) throw 'Location permission denied.';
-
-
-
       }
-
-
 
       if (permission == LocationPermission.deniedForever) {
-
-
-
         throw 'Location permission permanently denied. Enable in phone Settings.';
-
-
-
       }
 
-
-
-
-
-
-
-      // HIGH accuracy for getting sub-district level
-
-
-
-      Position pos = await Geolocator.getCurrentPosition(
-
-
-
-        desiredAccuracy: LocationAccuracy.high,
-
-
-
-      );
-
-
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 6),
+        );
+      } catch (e) {
+        pos = await Geolocator.getLastKnownPosition();
+        if (pos == null) {
+          rethrow;
+        }
+      }
 
       List<Placemark> placemarks = await placemarkFromCoordinates(
-
-
-
-        pos.latitude, pos.longitude,
-
-
-
+        pos.latitude,
+        pos.longitude,
       );
-
-
-
-
-
-
 
       if (placemarks.isEmpty) throw 'No address found for your location.';
 
-
-
-
-
-
-
       final p = placemarks.first;
 
-
-
-
-
-
-
       // ── 1. STATE ──────────────────────────────────────────────────────────
-
-
-
       String? detectedState;
-
-
-
       final adminArea = p.administrativeArea ?? '';
-
-
-
       for (final s in LocationData.states) {
-
-
-
         if (s.toLowerCase() == adminArea.toLowerCase() ||
-
-
-
             adminArea.toLowerCase().contains(s.toLowerCase()) ||
-
-
-
             s.toLowerCase().contains(adminArea.toLowerCase())) {
-
-
-
           detectedState = s;
-
-
-
           break;
-
-
-
         }
-
-
-
       }
-
-
-
-
-
-
 
       // ── 2. DISTRICT ───────────────────────────────────────────────────────
-
-
-
       DistrictInfo? detectedDistrict;
 
-
-
-      final subAdmin = p.subAdministrativeArea ?? p.locality ?? '';
-
-
-
-      if (detectedState != null && subAdmin.isNotEmpty) {
-
-
-
-        final districts = LocationData.getDistricts(detectedState);
-
-
-
-        for (final d in districts) {
-
-
-
-          if (d.name.toLowerCase() == subAdmin.toLowerCase() ||
-
-
-
-              subAdmin.toLowerCase().contains(d.name.toLowerCase()) ||
-
-
-
-              d.name.toLowerCase().contains(subAdmin.toLowerCase())) {
-
-
-
-            detectedDistrict = d;
-
-
-
-            break;
-
-
-
-          }
-
-
-
-        }
-
-
-
-        // If no exact match, try first word
-
-
-
-        if (detectedDistrict == null && subAdmin.isNotEmpty) {
-
-
-
-          final firstWord = subAdmin.split(' ').first.toLowerCase();
-
-
-
-          for (final d in districts) {
-
-
-
-            if (d.name.toLowerCase().startsWith(firstWord)) {
-
-
-
-              detectedDistrict = d;
-
-
-
-              break;
-
-
-
+      // If state is not detected directly from administrativeArea, search all districts across all states to find a matching district name
+      if (detectedState == null) {
+        final candDist = p.subAdministrativeArea ?? p.locality ?? '';
+        if (candDist.isNotEmpty) {
+          for (final s in LocationData.states) {
+            final districts = LocationData.getDistricts(s);
+            for (final d in districts) {
+              if (d.name.toLowerCase() == candDist.toLowerCase() ||
+                  candDist.toLowerCase().contains(d.name.toLowerCase()) ||
+                  d.name.toLowerCase().contains(candDist.toLowerCase())) {
+                detectedState = s;
+                detectedDistrict = d;
+                break;
+              }
             }
-
-
-
+            if (detectedState != null) break;
           }
-
-
-
         }
-
-
-
       }
 
+      if (detectedState != null && detectedDistrict == null) {
+        final districts = LocationData.getDistricts(detectedState);
+        final distCandidates = [
+          p.subAdministrativeArea ?? '',
+          p.locality ?? '',
+          p.subLocality ?? '',
+          p.name ?? '',
+        ].where((s) => s.isNotEmpty).toList();
 
+        for (final cand in distCandidates) {
+          final candLower = cand.toLowerCase();
+          for (final d in districts) {
+            final distLower = d.name.toLowerCase();
+            if (distLower == candLower || candLower.contains(distLower) || distLower.contains(candLower)) {
+              detectedDistrict = d;
+              break;
+            }
+          }
+          if (detectedDistrict != null) break;
+        }
 
+        // Fallback prefix match (first word starts with or matches)
+        if (detectedDistrict == null) {
+          for (final cand in distCandidates) {
+            final firstWord = cand.split(RegExp(r'[\s\-,]')).first.trim().toLowerCase();
+            if (firstWord.length >= 3) {
+              for (final d in districts) {
+                final distLower = d.name.toLowerCase();
+                if (distLower.startsWith(firstWord) || firstWord.startsWith(distLower)) {
+                  detectedDistrict = d;
+                  break;
+                }
+              }
+            }
+            if (detectedDistrict != null) break;
+          }
+        }
+      }
 
+      // If we found a state, populate local districts list
+      List<DistrictInfo> stateDistricts = [];
+      if (detectedState != null) {
+        stateDistricts = List.from(LocationData.getDistricts(detectedState));
+      }
 
+      // If district wasn't matched in static database, dynamically create one
+      if (detectedState != null && detectedDistrict == null) {
+        final rawDistName = p.subAdministrativeArea ?? p.locality ?? '';
+        if (rawDistName.isNotEmpty) {
+          detectedDistrict = DistrictInfo(
+            name: rawDistName,
+            lat: pos.latitude,
+            lon: pos.longitude,
+            mandals: [],
+          );
+        }
+      }
 
+      // Add the dynamically created/found district to the list if not present
+      if (detectedDistrict != null) {
+        final exists = stateDistricts.any((d) => d.name.toLowerCase() == detectedDistrict!.name.toLowerCase());
+        if (!exists) {
+          stateDistricts.add(detectedDistrict);
+        } else {
+          // Use the one from the database if it exists (so we get its static mandals)
+          detectedDistrict = stateDistricts.firstWhere((d) => d.name.toLowerCase() == detectedDistrict!.name.toLowerCase());
+        }
+      }
 
       // ── 3. MANDAL ─────────────────────────────────────────────────────────
-
-
-
       String? detectedMandal;
+      if (detectedDistrict != null) {
+        final mandals = detectedDistrict.mandals;
+        final mandalCandidates = [
+          p.locality ?? '',
+          p.subLocality ?? '',
+          p.name ?? '',
+          p.thoroughfare ?? '',
+        ].where((s) => s.isNotEmpty).toList();
 
-
-
-      final locality = p.locality ?? p.subLocality ?? '';
-
-
-
-      if (detectedDistrict != null && locality.isNotEmpty) {
-
-
-
-        for (final m in detectedDistrict.mandals) {
-
-
-
-          if (m.toLowerCase() == locality.toLowerCase() ||
-
-
-
-              locality.toLowerCase().contains(m.toLowerCase()) ||
-
-
-
-              m.toLowerCase().contains(locality.toLowerCase())) {
-
-
-
-            detectedMandal = m;
-
-
-
-            break;
-
-
-
-          }
-
-
-
-        }
-
-
-
-        if (detectedMandal == null && locality.isNotEmpty) {
-
-
-
-          final firstWord = locality.split(' ').first.toLowerCase();
-
-
-
-          for (final m in detectedDistrict.mandals) {
-
-
-
-            if (m.toLowerCase().startsWith(firstWord)) {
-
-
-
+        for (final cand in mandalCandidates) {
+          final candLower = cand.toLowerCase();
+          for (final m in mandals) {
+            final mandalLower = m.toLowerCase();
+            if (mandalLower == candLower || candLower.contains(mandalLower) || mandalLower.contains(candLower)) {
               detectedMandal = m;
-
-
-
               break;
-
-
-
             }
-
-
-
           }
-
-
-
+          if (detectedMandal != null) break;
         }
 
-
-
+        // Fallback prefix match
+        if (detectedMandal == null) {
+          for (final cand in mandalCandidates) {
+            final firstWord = cand.split(RegExp(r'[\s\-,]')).first.trim().toLowerCase();
+            if (firstWord.length >= 3) {
+              for (final m in mandals) {
+                final mandalLower = m.toLowerCase();
+                if (mandalLower.startsWith(firstWord) || firstWord.startsWith(mandalLower)) {
+                  detectedMandal = m;
+                  break;
+                }
+              }
+            }
+            if (detectedMandal != null) break;
+          }
+        }
       }
 
+      // Populate local mandals list
+      List<String> districtMandals = [];
+      if (detectedDistrict != null) {
+        districtMandals = List.from(detectedDistrict.mandals);
+      }
 
+      // If mandal wasn't matched in static database, dynamically create one
+      if (detectedDistrict != null && detectedMandal == null) {
+        final rawMandalName = p.locality ?? p.subLocality ?? '';
+        if (rawMandalName.isNotEmpty) {
+          detectedMandal = rawMandalName;
+        }
+      }
 
-
-
-
+      // Add the dynamically created/found mandal to the list if not present
+      if (detectedMandal != null && detectedDistrict != null) {
+        final exists = districtMandals.any((m) => m.toLowerCase() == detectedMandal!.toLowerCase());
+        if (!exists) {
+          districtMandals.add(detectedMandal);
+          // Re-create the DistrictInfo with the added mandal so it's consistent
+          detectedDistrict = DistrictInfo(
+            name: detectedDistrict.name,
+            lat: detectedDistrict.lat,
+            lon: detectedDistrict.lon,
+            mandals: districtMandals,
+          );
+          // Replace it in stateDistricts
+          final idx = stateDistricts.indexWhere((d) => d.name.toLowerCase() == detectedDistrict!.name.toLowerCase());
+          if (idx != -1) {
+            stateDistricts[idx] = detectedDistrict;
+          }
+        }
+      }
 
       // ── 4. VILLAGE (optional) ─────────────────────────────────────────────
-
-
-
       final village = p.subLocality?.isNotEmpty == true
-
-
-
           ? p.subLocality!
-
-
-
           : p.thoroughfare?.isNotEmpty == true
-
-
-
               ? p.thoroughfare!
-
-
-
               : '';
 
-
-
-
-
-
-
       setState(() {
-
-
-
-        if (detectedState != null) _selectedState = detectedState;
-
-
-
-        if (detectedDistrict != null) {
-
-
-
-          _selectedDistrict = detectedDistrict;
-
-
-
-        } else if (detectedState != null && _selectedDistrict == null) {
-
-
-
-          _selectedDistrict = null; // keep null — user must pick
-
-
-
+        if (detectedState != null) {
+          _selectedState = detectedState;
+          _currentDistricts = stateDistricts;
         }
-
-
-
-        if (detectedMandal != null) _selectedMandal = detectedMandal;
-
-
-
-        if (village.isNotEmpty) _villageController.text = village;
-
-
-
+        if (detectedDistrict != null) {
+          _selectedDistrict = detectedDistrict;
+          _currentMandals = districtMandals;
+        }
+        if (detectedMandal != null) {
+          _selectedMandal = detectedMandal;
+        }
+        if (village.isNotEmpty) {
+          _villageController.text = village;
+        }
       });
 
 
@@ -628,7 +453,7 @@ class _LocationSetupScreenState extends State<LocationSetupScreen> {
 
 
 
-          if (detectedDistrict != null) detectedDistrict!.name,
+          if (detectedDistrict != null) detectedDistrict.name,
 
 
 
@@ -729,53 +554,17 @@ class _LocationSetupScreenState extends State<LocationSetupScreen> {
 
 
   // Build dropdown items for districts of selected state
-
-
-
   List<DropdownMenuItem<DistrictInfo>> get _districtItems {
-
-
-
     if (_selectedState == null) return [];
-
-
-
-    return LocationData.getDistricts(_selectedState!).map((d) {
-
-
-
+    return _currentDistricts.map((d) {
       return DropdownMenuItem(value: d, child: Text(d.name));
-
-
-
     }).toList();
-
-
-
   }
 
-
-
-
-
-
-
   // Build dropdown items for mandals of selected district
-
-
-
   List<DropdownMenuItem<String>> get _mandalItems {
-
-
-
     if (_selectedDistrict == null) return [];
-
-
-
-    return _selectedDistrict!.mandals.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList();
-
-
-
+    return _currentMandals.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList();
   }
 
 
@@ -809,125 +598,67 @@ class _LocationSetupScreenState extends State<LocationSetupScreen> {
 
 
   Future<void> _saveLocation() async {
-
-
-
     if (!_canSave) return;
-
-
-
     setState(() => _isSaving = true);
-
-
-
-
-
-
-
-    final provider = context.read<AppProvider>();
-
-
-
-    final loc = FarmerLocation(
-
-
-
-      state: _selectedState!,
-
-
-
-      district: _selectedDistrict!.name,
-
-
-
-      mandal: _selectedMandal!,
-
-
-
-      village: _villageController.text.trim().isEmpty ? null : _villageController.text.trim(),
-
-
-
-      lat: _selectedDistrict!.lat,
-
-
-
-      lon: _selectedDistrict!.lon,
-
-
-
-    );
-
-
-
-
-
-
-
-    await provider.saveLocation(loc);
-
-
-
-
-
-
-
-    if (!mounted) return;
-
-
-
-
-
-
-
-    ScaffoldMessenger.of(context).showSnackBar(
-
-
-
-      SnackBar(
-
-
-
-        content: Text('✅ Location saved: ${loc.village}, ${loc.district}'),
-
-
-
-        backgroundColor: AppColors.primary,
-
-
-
-      ),
-
-
-
-    );
-
-
-
-
-
-
-
-    // Navigate to HomeScreen
-
-
-
-    Navigator.of(context).pushAndRemoveUntil(
-
-
-
-      MaterialPageRoute(builder: (_) => HomeScreen()),
-
-
-
-      (route) => false,
-
-
-
-    );
-
-
-
+    try {
+      final provider = context.read<AppProvider>();
+      final loc = FarmerLocation(
+        state: _selectedState!,
+        district: _selectedDistrict!.name,
+        mandal: _selectedMandal!,
+        village: _villageController.text.trim().isEmpty ? null : _villageController.text.trim(),
+        lat: _selectedDistrict!.lat,
+        lon: _selectedDistrict!.lon,
+      );
+
+      await provider.saveLocation(loc);
+
+      // Also save GPS lat/lon to user profile
+      final currentUser = provider.currentUser;
+      if (currentUser != null) {
+        await provider.updateProfile(currentUser.copyWith(
+          latitude: loc.lat,
+          longitude: loc.lon,
+          state: loc.state,
+          district: loc.district,
+          mandal: loc.mandal,
+          village: loc.village,
+        ));
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('✅ Location saved: ${loc.displayShort}'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+
+      // During first-launch onboarding → go to Farm Details (Step 5)
+      // Otherwise (settings change) → go back or to Home
+      if (widget.isFirstLaunch) {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const FarmDetailsScreen()),
+        );
+      } else {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => HomeScreen()),
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to save location/profile: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
 
@@ -1297,90 +1028,25 @@ class _LocationSetupScreenState extends State<LocationSetupScreen> {
 
 
                       children: [
-
-
-
                         // Auto Detect Button
-
-
-
-                        if (widget.isFirstLaunch) ...[
-
-
-
-                          GradientButton(
-
-
-
-                            label: _isDetecting ? 'Detecting Location...' : 'Detect Automatically',
-
-
-
-                            icon: Icons.my_location_rounded,
-
-
-
-                            isLoading: _isDetecting,
-
-
-
-                            onPressed: _autoDetectLocation,
-
-
-
-                          ),
-
-
-
-                          const SizedBox(height: 20),
-
-
-
-                          Row(
-
-
-
-                            children: [
-
-
-
-                              const Expanded(child: Divider()),
-
-
-
-                              Padding(
-
-
-
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-
-
-
-                                child: Text('OR ENTER MANUALLY', style: TextStyle(color: AppColors.textLight, fontSize: 12, fontWeight: FontWeight.w600)),
-
-
-
-                              ),
-
-
-
-                              const Expanded(child: Divider()),
-
-
-
-                            ],
-
-
-
-                          ),
-
-
-
-                          const SizedBox(height: 24),
-
-
-
-                        ],
+                        GradientButton(
+                          label: _isDetecting ? 'Detecting Location...' : 'Detect Automatically',
+                          icon: Icons.my_location_rounded,
+                          isLoading: _isDetecting,
+                          onPressed: _autoDetectLocation,
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            const Expanded(child: Divider()),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              child: Text('OR ENTER MANUALLY', style: TextStyle(color: AppColors.textLight, fontSize: 12, fontWeight: FontWeight.w600)),
+                            ),
+                            const Expanded(child: Divider()),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
 
 
 
@@ -1440,23 +1106,7 @@ class _LocationSetupScreenState extends State<LocationSetupScreen> {
 
 
 
-                          onChanged: (v) => setState(() {
-
-
-
-                            _selectedState = v;
-
-
-
-                            _selectedDistrict = null;
-
-
-
-                            _selectedMandal = null;
-
-
-
-                          }),
+                          onChanged: _onStateChanged,
 
 
 
@@ -1500,31 +1150,7 @@ class _LocationSetupScreenState extends State<LocationSetupScreen> {
 
 
 
-                          onChanged: (v) {
-
-
-
-                            if (_selectedState == null) return;
-
-
-
-                            setState(() {
-
-
-
-                              _selectedDistrict = v;
-
-
-
-                              _selectedMandal = null;
-
-
-
-                            });
-
-
-
-                          },
+                          onChanged: _onDistrictChanged,
 
 
 

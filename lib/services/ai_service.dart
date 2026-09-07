@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../config/env_config.dart';
 import '../models/models.dart';
+import 'rag_service.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 // Agroksha AI  Reliable AI Service
 // Strictly grounded: only uses real app data. Never invents facts.
@@ -15,7 +16,7 @@ class ChatEntry {
 class AIService {
   static const String _groqUrl =
       'https://api.groq.com/openai/v1/chat/completions';
-  static const String _model = 'llama-3.1-8b-instant';
+  static const String _model = 'groq/compound-mini';
   // Maximum retries on network failure
   static const int _maxRetries = 2;
   // Generous token limit to prevent mid-sentence cuts
@@ -36,24 +37,10 @@ class AIService {
     required WeatherModel? weather,
     required List<MarketItem>? marketData,
   }) {
-    String langNote = '';
-    switch (language) {
-      case AppLanguage.telugu:
-        langNote = 'Reply ONLY in simple, friendly Telugu script. Do not use English.';
-        break;
-      case AppLanguage.hindi:
-        langNote = 'Reply ONLY in simple, friendly Hindi script. Do not use English.';
-        break;
-      case AppLanguage.kannada:
-        langNote = 'Reply ONLY in simple, friendly Kannada script. Do not use English.';
-        break;
-      case AppLanguage.tamil:
-        langNote = 'Reply ONLY in simple, friendly Tamil script. Do not use English.';
-        break;
-      case AppLanguage.english:
-      default:
-        langNote = 'Reply ONLY in simple, friendly English.';
-        break;
+    final String langName = language.displayName.split('(').first.trim();
+    String langNote = 'Reply ONLY in simple, friendly $langName script. Do not use English.';
+    if (language == AppLanguage.english) {
+      langNote = 'Reply ONLY in simple, friendly English.';
     }
     final season = _detectSeason();
     final nameStr = (farmerName != null && farmerName.isNotEmpty && farmerName != 'Farmer')
@@ -106,28 +93,30 @@ class AIService {
         buf.writeln('${item.cropName}: ₹${item.pricePerQuintal}/qtl ($dir ${item.changeAmount >= 0 ? '+' : ''}₹${item.changeAmount}) [${item.note}]');
       }
     }
-    if (!hasWeather) buf.writeln('[Weather data not yet loaded  do not guess weather]');
-    if (!hasMarket) buf.writeln('[Market prices not yet loaded  do not quote any prices]');
+    if (!hasWeather) buf.writeln('[Weather data not yet loaded — do not guess weather]');
+    if (!hasMarket) buf.writeln('[Market prices not yet loaded — do not quote any prices]');
     if (!hasLocation) buf.writeln('[Farmer location not set]');
     buf.writeln('');
     buf.writeln('=== STRICT HONESTY RULES ===');
-    buf.writeln('1. Use ONLY the data above. Never invent prices, dates, weather, yields, or statistics.');
-    buf.writeln('2. If data is missing, reply in the requested language stating the information is currently unavailable.');
+    buf.writeln('1. Use ONLY the verified live data for current weather, current market prices, and personal details. Never invent or speculate on current prices, current weather, or dates.');
+    buf.writeln('2. If specific live weather/market data is missing, state that current live rates or weather is loading, but proceed to answer general agricultural questions.');
     buf.writeln('3. Rain chance > 50% → always advise against pesticide/fungicide spraying.');
     buf.writeln('4. Temperature > 40°C → advise irrigate early morning or evening only.');
-    buf.writeln('5. Disease/pest issues → "Refer to local agriculture officer."');
-    buf.writeln('6. Govt scheme eligibility → direct to nearest Rythu Seva Kendra.');
-    buf.writeln('7. If confidence is low or query is dangerous → state exactly: "For safety, please consult your local Field Assistant or Agroksha Admin."');
+    buf.writeln('5. Answer crop diseases, pests, organic remedies, prevention steps, fertilizer application, and general farming queries with accurate, practical, and highly helpful agricultural knowledge.');
+    buf.writeln('6. Highlight the main action points clearly so the farmer can follow them easily.');
+    buf.writeln('7. If a query is dangerous or completely outside agriculture, politely guide them back to farming.');
     buf.writeln('8. PRIORITIZE REALTIME DATA: If provided weather/market data contradicts your training, ALWAYS use the realtime data.');
-    buf.writeln('8. Never mention any AI provider, model, or API name.');
+    buf.writeln('9. Never mention any AI provider, model, or API name.');
     if (nameStr != null) {
-      buf.writeln('9. Address the farmer as "$nameStr" for a personal touch.');
+      buf.writeln('10. Address the farmer as "$nameStr" for a personal touch.');
     }
     buf.writeln('');
     buf.writeln('=== RESPONSE STYLE ===');
-    buf.writeln('- Warm, respectful, professional tone');
-    buf.writeln('- 35 sentences max. Complete thoughts only  never cut off mid-sentence.');
-    buf.writeln('- Easy vocabulary, farmer-friendly, no jargon.');
+    buf.writeln('- Warm, respectful, professional, and comforting tone');
+    buf.writeln('- Keep the explanation short (3-4 sentences max). Use bullet points for steps/actions.');
+    buf.writeln('- State the most important farming points/action steps first.');
+    buf.writeln('- Do not include long paragraphs or extra preamble.');
+    buf.writeln('- Easy vocabulary, farmer-friendly, no technical jargon.');
     buf.writeln('- $langNote');
     return buf.toString();
   }
@@ -156,8 +145,16 @@ class AIService {
       weather: weather,
       marketData: marketData,
     );
+
+    // Retrieve General Agricultural RAG Evidence based on query and crop
+    final ragEvidence = await RAGService.retrieveEvidence(
+      query: userMessage,
+      crop: currentCrop,
+    );
+
+    final fullSystemPrompt = "$systemPrompt\n\n$ragEvidence";
     final messages = <Map<String, dynamic>>[
-      {'role': 'system', 'content': systemPrompt},
+      {'role': 'system', 'content': fullSystemPrompt},
       ...history.take(6).map((e) => e.toJson()),
       {'role': 'user', 'content': userMessage},
     ];
@@ -169,6 +166,7 @@ class AIService {
               headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer $apiKey',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
               },
               body: jsonEncode({
                 'model': _model,

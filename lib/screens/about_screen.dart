@@ -53,7 +53,7 @@ import '../data/translations.dart';
 
 
 
-import 'terms_screen.dart';
+import 'legal_acceptance_screen.dart';
 
 
 
@@ -63,7 +63,7 @@ import 'tech_partners_screen.dart';
 
 
 
-import 'privacy_policy_screen.dart';
+
 
 
 
@@ -1248,7 +1248,7 @@ Widget build(BuildContext context) {
 
 
 
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen())),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LegalAcceptanceScreen(isFromSettings: true))),
 
 
 
@@ -1278,7 +1278,7 @@ Widget build(BuildContext context) {
 
 
 
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TermsScreen())),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LegalAcceptanceScreen(isFromSettings: true))),
 
 
 

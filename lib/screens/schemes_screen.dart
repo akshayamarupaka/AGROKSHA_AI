@@ -127,49 +127,14 @@ class _SchemesScreenState extends State<SchemesScreen> with TickerProviderStateM
 
 
   @override
-
-
-
   void didChangeDependencies() {
-
-
-
     super.didChangeDependencies();
-
-
-
     final provider = context.read<AppProvider>();
-
-
-
     _detectedState = provider.farmerLocation?.state ?? '';
-
-
-
-
-
-
-
-    // Check if we have state-specific schemes
-
-
-
+    // Load state-specific schemes (can be empty list)
     _stateSchemes = SchemeData.stateSchemes[_detectedState] ?? [];
-
-
-
-
-
-
-
-    final tabCount = _stateSchemes.isNotEmpty ? 2 : 1;
-
-
-
-    _tabController = TabController(length: tabCount, vsync: this);
-
-
-
+    // Always show 2 tabs: State + Central
+    _tabController = TabController(length: 2, vsync: this);
   }
 
 
@@ -407,21 +372,12 @@ class _SchemesScreenState extends State<SchemesScreen> with TickerProviderStateM
 
 
                   tabs: [
-
-
-
-                    if (hasStateSchemes)
-
-
-
-                      Tab(text: '📍 $_detectedState'),
-
-
-
+                    Tab(
+                      text: _detectedState.isNotEmpty
+                          ? '📍 $_detectedState'
+                          : '📍 State Schemes',
+                    ),
                     const Tab(text: '🇮🇳 Central'),
-
-
-
                   ],
 
 
@@ -455,33 +411,15 @@ class _SchemesScreenState extends State<SchemesScreen> with TickerProviderStateM
 
 
             child: TabBarView(
-
-
-
               controller: _tabController,
-
-
-
               children: [
-
-
-
-                if (hasStateSchemes)
-
-
-
-                  _SchemeList(schemes: _stateSchemes, isDark: isDark, state: _detectedState),
-
-
-
+                // State schemes tab — always shown
+                _stateSchemes.isNotEmpty
+                    ? _SchemeList(schemes: _stateSchemes, isDark: isDark, state: _detectedState)
+                    : Center(child: Text('No schemes found for $_detectedState', style: TextStyle(color: isDark ? Colors.white70 : Colors.black54))),
+                // Central schemes tab — always shown
                 _SchemeList(schemes: SchemeData.centralSchemes, isDark: isDark, state: 'Central'),
-
-
-
               ],
-
-
-
             ),
 
 

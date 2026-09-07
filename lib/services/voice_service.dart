@@ -189,26 +189,12 @@ class VoiceService {
 
 
   bool _isSttInitialized = false;
-
-
-
-
-
-
-
-
-
   bool _isPlaying = false;
-
-
-
-
-
-
-
-
-
   bool _isListening = false;
+  double _volume = 1.0;
+  int _speed = 1;
+  String _lastSpokenText = '';
+  AppLanguage _lastSpokenLanguage = AppLanguage.english;
 
 
 
@@ -308,7 +294,87 @@ class VoiceService {
 
 
 
+  VoidCallback? onTtsStateChanged;
 
+
+
+
+
+
+
+
+
+  void _updatePlaying(bool playing) {
+
+
+
+
+
+
+
+
+
+    if (_isPlaying != playing) {
+
+
+
+
+
+
+
+
+
+      _isPlaying = playing;
+
+
+
+
+
+
+
+
+
+      if (onTtsStateChanged != null) {
+
+
+
+
+
+
+
+
+
+        onTtsStateChanged!();
+
+
+
+
+
+
+
+
+
+      }
+
+
+
+
+
+
+
+
+
+    }
+
+
+
+
+
+
+
+
+
+  }
 
 
 
@@ -458,47 +524,14 @@ class VoiceService {
 
 
 
-      _tts.setStartHandler(() => _isPlaying = true);
+      _tts.setStartHandler(() => _updatePlaying(true));
 
+      _tts.setCompletionHandler(() => _updatePlaying(false));
 
-
-
-
-
-
-
-
-      _tts.setCompletionHandler(() => _isPlaying = false);
-
-
-
-
-
-
-
-
-
-      _tts.setCancelHandler(() => _isPlaying = false);
-
-
-
-
-
-
-
-
+      _tts.setCancelHandler(() => _updatePlaying(false));
 
       _tts.setErrorHandler((msg) {
-
-
-
-
-
-
-
-
-
-        _isPlaying = false;
+        _updatePlaying(false);
 
 
 
@@ -1558,7 +1591,7 @@ class VoiceService {
 
 
 
-  // ── 3. Core Speak  uses best native voice ─────────────────────────────────
+  // ── 3. Core Speak — uses best native voice ─────────────────────────────────
 
 
 
@@ -1569,315 +1602,35 @@ class VoiceService {
 
 
   Future<void> speak(
-
-
-
-
-
-
-
-
-
     String text, {
-
-
-
-
-
-
-
-
-
     AppLanguage language = AppLanguage.telugu,
-
-
-
-
-
-
-
-
-
     int speed = 1,
-
-
-
-
-
-
-
-
-
   }) async {
-
-
-
-
-
-
-
-
-
     if (text.trim().isEmpty) return;
-
-
-
-
-
-
-
-
-
     await _initTts();
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    // Natural pacing  slightly slower for Telugu clarity
-
-
-
-
-
-
-
-
+    _lastSpokenText = text;
+    _lastSpokenLanguage = language;
+    _speed = speed;
 
     double rate;
-
-
-
-
-
-
-
-
-
     switch (speed) {
-
-
-
-
-
-
-
-
-
-      case 0: rate = 0.35; break;  // Slow  for elderly farmers
-
-
-
-
-
-
-
-
-
-      case 2: rate = 0.52; break;  // Fast
-
-
-
-
-
-
-
-
-
-      default: rate = 0.42;        // Normal  best for natural sound
-
-
-
-
-
-
-
-
-
+      case 0: rate = 0.35; break; // Slow
+      case 2: rate = 0.52; break; // Fast
+      default: rate = 0.42;       // Normal
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    final pitch = language == AppLanguage.telugu ? 0.95 : 1.0;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    final pitch = (language == AppLanguage.telugu || language == AppLanguage.hindi) ? 0.95 : 1.0;
 
     await _tts.setPitch(pitch);
-
-
-
-
-
-
-
-
-
     await _tts.setSpeechRate(rate);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    if (language == AppLanguage.telugu) {
-
-
-
-
-
-
-
-
-
-      await _tts.setLanguage('te-IN');
-
-
-
-
-
-
-
-
-
-      if (_bestTeluguVoice != null) {
-
-
-
-
-
-
-
-
-
-        await _tts.setVoice({'name': _bestTeluguVoice!, 'locale': 'te-IN'});
-
-
-
-
-
-
-
-
-
-      }
-
-
-
-
-
-
-
-
-
-    } else {
-
-
-
-
-
-
-
-
-
-      await _tts.setLanguage('en-IN');
-
-
-
-
-
-
-
-
-
-      if (_bestEnglishVoice != null) {
-
-
-
-
-
-
-
-
-
-        await _tts.setVoice({'name': _bestEnglishVoice!, 'locale': 'en-IN'});
-
-
-
-
-
-
-
-
-
-      }
-
-
-
-
-
-
-
-
-
+    final localeCode = language.code;
+    final fullLocale = '${localeCode}_IN';
+    await _tts.setLanguage(fullLocale);
+
+    final bestVoice = getBestVoiceForLanguage(language);
+    if (bestVoice != null) {
+      await _tts.setVoice({'name': bestVoice, 'locale': fullLocale});
     }
 
 
@@ -2130,15 +1883,7 @@ class VoiceService {
 
     await _tts.stop();
 
-
-
-
-
-
-
-
-
-    _isPlaying = false;
+    _updatePlaying(false);
 
 
 
@@ -2179,45 +1924,9 @@ class VoiceService {
 
 
   Future<void> startListening({
-
-
-
-
-
-
-
-
-
     required Function(String) onResult,
-
-
-
-
-
-
-
-
-
     required AppLanguage language,
-
-
-
-
-
-
-
-
-
   }) async {
-
-
-
-
-
-
-
-
-
     final ready = await _initStt();
 
 
@@ -2398,7 +2107,7 @@ class VoiceService {
 
 
 
-      localeId: language == AppLanguage.telugu ? 'te_IN' : 'en_IN',
+      localeId: '${language.code}_IN',
 
 
 
@@ -2548,7 +2257,7 @@ class VoiceService {
 
 
 
-        testMsg = 'నమస�?కారం రైత�? అన�?నా! నేన�? Agroksha AI అసిస�?టెంట�?‌ని.';
+        testMsg = 'నమస్కారం రైతు అన్నా! నేను Agroksha AI అసిస్టెంట్ ని.';
 
 
 
@@ -2578,7 +2287,7 @@ class VoiceService {
 
 
 
-        testMsg = 'नमस�?ते किसान भाई! मैं आपका Agroksha AI सहायक हू�?।';
+        testMsg = 'नमस्ते किसान भाई! मैं आपका Agroksha AI सहायक हूँ।';
 
 
 
@@ -2608,7 +2317,7 @@ class VoiceService {
 
 
 
-        testMsg = 'ನಮಸ�?ಕಾರ ರೈತರೆ! ನಾನ�? ನಿಮ�?ಮ Agroksha AI ಸಹಾಯಕ.';
+        testMsg = 'ನಮಸ್ಕಾರ ರೈತರೇ! ನಾನು ನಿಮ್ಮ Agroksha AI ಸಹಾಯಕ.';
 
 
 
@@ -2638,7 +2347,7 @@ class VoiceService {
 
 
 
-        testMsg = 'வணக�?கம�? விவசாயி! நான�? உங�?கள�? Agroksha AI உதவியாளர�?.';
+        testMsg = 'வணக்கம் விவசாயி! நான் உங்கள் Agroksha AI உதவியாளர்.';
 
 
 
@@ -2738,7 +2447,7 @@ class VoiceService {
 
 
 
-  // �?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?
+  // =========================================================================
 
 
 
@@ -2758,7 +2467,7 @@ class VoiceService {
 
 
 
-  // �?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?�?
+  // =========================================================================
 
 
 
@@ -3550,14 +3259,53 @@ class VoiceService {
 
   }
 
+  double get volume => _volume;
+  Future<void> setVolume(double vol) async {
+    _volume = vol;
+    await _tts.setVolume(vol);
+  }
+
+  Future<void> pause() async {
+    await _tts.stop();
+    _updatePlaying(false);
+  }
 
 
 
+  Future<void> resume() async {
+    if (_lastSpokenText.isNotEmpty) {
+      await speak(_lastSpokenText, language: _lastSpokenLanguage, speed: _speed);
+    }
+  }
 
+  Future<void> replay() async {
+    if (_lastSpokenText.isNotEmpty) {
+      await speak(_lastSpokenText, language: _lastSpokenLanguage, speed: _speed);
+    }
+  }
 
-
-
-
+  String? getBestVoiceForLanguage(AppLanguage language) {
+    final code = language.code;
+    final list = _availableVoices.where((v) {
+      final locale = v['locale']?.toLowerCase() ?? '';
+      final name = v['name']?.toLowerCase() ?? '';
+      return locale.contains(code) || name.contains(code);
+    }).toList();
+    
+    if (list.isEmpty) return null;
+    
+    list.sort((a, b) {
+      final aName = a['name']?.toLowerCase() ?? '';
+      final bName = b['name']?.toLowerCase() ?? '';
+      final aHasNetwork = aName.contains('network') || aName.contains('enhanced') || aName.contains('premium');
+      final bHasNetwork = bName.contains('network') || bName.contains('enhanced') || bName.contains('premium');
+      if (aHasNetwork && !bHasNetwork) return -1;
+      if (!aHasNetwork && bHasNetwork) return 1;
+      return 0;
+    });
+    
+    return list.first['name'];
+  }
 }
 
 
